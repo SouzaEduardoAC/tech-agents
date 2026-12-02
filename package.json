@@ -1,6 +1,6 @@
 {
   "name": "@souzaeduardoac/tech-agents",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Universal Agentic Engineering Harness (Gemini, Claude, AntiGravity, Codex)",
   "type": "module",
   "main": "index.js",
