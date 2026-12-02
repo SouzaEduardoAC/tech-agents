@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.1.0](https://github.com/SouzaEduardoAC/tech-agents/compare/v3.0.0...v3.1.0) (2026-12-02)
+
+
+### Features
+
+* **engine:** harden V3 playbooks, checks, strict gates, and docs ([f8f2e0a](https://github.com/SouzaEduardoAC/tech-agents/commit/f8f2e0a6d927fe85ffcbb8722e2c36457fd66d41))
+* **engine:** harden V3 playbooks, checks, strict gates, and docs ([4b3b03f](https://github.com/SouzaEduardoAC/tech-agents/commit/4b3b03fe6d8733aa67d52f77c2d3c988df0479f3))
+
 ## [3.0.0](https://github.com/SouzaEduardoAC/tech-agents/compare/v2.3.0...v3.0.0) (2026-10-15)
 
 
