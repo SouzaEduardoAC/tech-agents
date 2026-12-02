@@ -7,6 +7,16 @@ import { fileURLToPath } from "url";
 const AGENTS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
+ * Returns true when strict human-only gate mode is enabled via environment variable.
+ */
+export function isStrictHumanGatesEnabled() {
+  return (
+    process.env.TECH_AGENTS_STRICT_GATES === "1" ||
+    process.env.TECH_AGENTS_STRICT_GATES === "true"
+  );
+}
+
+/**
  * Dynamic state file resolver. Traverses upward from customCwd or process.cwd()
  * looking for project root markers (.git, package.json) to locate the active project root,
  * queries the current Git branch name, and scopes the state file to that branch.
@@ -187,6 +197,7 @@ export async function requestGateApproval({ gate, artifact_path, summary, cwd })
   state.gates[gate].status = "pending";
   state.gates[gate].requested_at = new Date().toISOString();
   if (artifact_path) state.gates[gate].artifact = artifact_path;
+  if (summary) state.gates[gate].summary = summary;
 
   await fs.writeJson(statePath, state, { spaces: 2 });
   return {
@@ -231,11 +242,14 @@ export async function checkGateStatus({ gate, cwd }) {
   }
 
   if (gateInfo.status === "pending") {
+    const approveHint = isStrictHumanGatesEnabled()
+      ? `To approve, run in your terminal: tech-agents approve ${gate}`
+      : `To approve, run /squad:approve ${gate} or call the pipeline_approve tool.`;
     throw new Error(
       `GATE PENDING APPROVAL: Gate '${gate}' requires human approval before this phase can proceed.\n` +
       `Summary: ${gateInfo.summary || "Phase complete, waiting for review."}\n` +
       (gateInfo.artifact ? `Artifact to review: ${gateInfo.artifact}\n` : "") +
-      `To approve, run /squad:approve ${gate} or call the pipeline_approve tool.`
+      approveHint
     );
   }
 

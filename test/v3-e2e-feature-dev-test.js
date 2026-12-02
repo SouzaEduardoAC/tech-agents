@@ -159,7 +159,7 @@ async function run() {
       problem_statement: "Enterprise customers require single sign-on across tenants.",
       user_stories: ["As an admin I want to configure tenant identity providers."],
       acceptance_criteria: [{ scenario: "SSO Login", given: "on login page", when: "authenticates", then: "authorized" }],
-      moscow_prioritization: { must_have: ["SAML 2.0", "OIDC"] },
+      moscow_prioritization: { must_have: ["SAML 2.0", "OIDC"], should_have: ["Audit logging"] },
       edge_cases: ["Revoked tenant keys"],
     };
     await fs.writeFile(

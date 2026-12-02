@@ -304,20 +304,18 @@ playbook_start({
 
 ---
 
-## 6. Backward Compatibility & Transition Strategy
+## 6. Pure V3 Transition & Runtime Mechanics (v3.0.0)
 
-To avoid breaking existing user environments (Gemini CLI, Claude Code, Cursor, Codex), the v3 architecture maintains **100% backward compatibility**:
+In **v3.0.0**, the repository completed its transition from the v3 hybrid bridge to **Pure V3**: legacy v2 persona folders, TOML commands, and `call_agent_command` / `run_agent_loop` were decommissioned and replaced by stateless `lens_prompt` and the deterministic Playbook engine.
 
-1. **Legacy MCP Tools Retained:**
-   - `list_agents`: Returns available playbooks and legacy agent mappings.
-   - `call_agent_command`: Internally maps `call_agent_command(agent, command, args)` to the corresponding playbook step or lens, returning the assembled prompt seamlessly.
-   - `pipeline_start`, `request_approval`, `check_gate`, `pipeline_approve`: Maintain exact function signatures and state file compatibility (`.squad-state-*.json`).
-2. **New Native v3 MCP Tools Added:**
-   - `playbook_list`: Lists all available SDLC playbooks.
-   - `playbook_start`: Initiates a playbook run.
-   - `playbook_step`: Retrieves context, lens, and toolbox for the active step.
-   - `playbook_run_checks`: Executes the hard checks configured for the current step.
-   - `playbook_status`: Returns current pipeline stage, active lens, and gate states.
+1. **Native V3 MCP Tools (12 tools; 11 in `--strict-human-gates` mode):**
+   - **Playbook State Machine (6):** `playbook_list`, `playbook_start`, `playbook_step`, `playbook_run_checks`, `playbook_advance`, `playbook_status`.
+   - **Discovery & Stateless Lens (2):** `list_agents` (returns playbooks, 11 lenses, and `docs/mcp_usage_guide.md`), `lens_prompt` (stateless single-turn compilation with dynamic stack knowledge).
+   - **Approval Gate Primitives (4):** `pipeline_start`, `request_approval`, `check_gate`, `pipeline_approve` (backed by `.squad-state-[branchSlug].json` via `engine/state_manager.js`).
+2. **Hardened Execution & Gate Controls:**
+   - **Strict Human Gates:** Running `tech-agents serve --strict-human-gates` sets `TECH_AGENTS_STRICT_GATES=1`, removing `pipeline_approve` from `tools/list` and blocking it over MCP so humans must run `tech-agents approve <gate>` in the terminal.
+   - **Hard & Soft Check Enforcement:** `engine/check_runner.js` executes `detect:test`, `detect:lint`, `detect:typecheck`, `git:clean`, `{ script }`, `{ auto_detect }`, and `{ cmd }` via `child_process.exec` with timeout protection, and performs recursive `validateSchema` checks with automatic schema injection into `playbook_step` prompts.
+   - **Dynamic Lens & Conditional Steps:** Implementation steps can declare `lens: auto` (`detectPrimaryLens` in `engine/prompt_compiler.js`) and conditional `when` triggers (`keywords`, `file_exists` via `evaluateStepCondition` in `engine/playbook_runner.js`).
 3. **Graceful Fallback:** If a client does not support local child process execution, hard checks provide explicit CLI commands for the user to execute manually.
 
 ---

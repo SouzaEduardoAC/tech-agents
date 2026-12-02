@@ -6,14 +6,16 @@
 	- ## Entry Point Logic (Binary Execution)
 		- Binary:: `bin/tech-agents.js` (ref: `package.json -> bin`)
 		- Entry Point:: `index.js` at the root, acting as the MCP Server (ref: `package.json -> main`)
-		- **Command: `serve`**: 
-			- Function:: Spawns the Hub server (ref: `index.js`) as a child process.
-			- Transport:: Uses `StdioServerTransport` on `index.js`. The wrapper uses `stdio: "pipe"` + explicit stream forwarding (`process.stdin → child.stdin`, `child.stdout → process.stdout`) to preserve MCP JSON-RPC framing. Using `stdio: "inherit"` is a **known anti-pattern** here — it attaches child fds to the wrapper's already-open descriptors, causing the MCP client to never reach the `StdioServerTransport`. (ref: `bin/tech-agents.js → serve`)
-			- **Direct Invocation (Preferred for MCP clients):** Configure `mcp_config.json` to point directly to `index.js`, bypassing the wrapper entirely.
-		- **Command: `bootstrap` (Deprecated)**: 
-			- Function:: Deprecated legacy setup tool. The platform is now fully self-contained through `serve`. Running `bootstrap` emits a deprecation warning guiding users to `mcp add npx github:SouzaEduardoAC/tech-agents serve`.
-		- **Command: `link <agent> <target>`**: 
-			- Function:: Creates a hard filesystem symlink between the agent's core `persona.md` (or MCP usage guide) and a project-specific instruction file (e.g., `.cursorrules`, `.clauderules`).
+		- **Command: `serve` (`[--strict-human-gates]`)**:
+			- Function:: Loads the Hub MCP server (ref: `index.js`) in-process via dynamic ESM `import(pathToFileURL(serverPath).href)`.
+			- Strict Gate Mode:: Passing `--strict-human-gates` sets `process.env.TECH_AGENTS_STRICT_GATES = "1"`, omitting `pipeline_approve` from `ListToolsRequestSchema` and rejecting `pipeline_approve` calls over MCP so gates can only be approved via CLI. (ref: `bin/tech-agents.js → serve`, `index.js → STRICT_HUMAN_GATES`)
+			- Transport:: Uses `StdioServerTransport` on `index.js`. (ref: `index.js → transport connect`)
+		- **Command: `approve <gate> [--cwd <dir>]`**:
+			- Function:: Human CLI trust anchor that calls `approveGate({ gate, cwd })` to transition a pending/locked gate to `approved` in `.squad-state-[branchSlug].json`. (ref: `bin/tech-agents.js → approve`, `engine/state_manager.js → approveGate`)
+		- **Command: `bootstrap` (Deprecated)**:
+			- Function:: Deprecated legacy setup tool. The platform is now fully self-contained through `serve`. Running `bootstrap` emits a deprecation warning guiding users to `mcp add tech-agents -- npx github:SouzaEduardoAC/tech-agents serve`.
+		- **Command: `link <agent> <target>`**:
+			- Function:: Creates a hard filesystem symlink (with physical copy fallback on EPERM) between a cognitive lens (`lenses/<agent>.md`) or `docs/mcp_usage_guide.md` (`link mcp <target>`) and a project-specific instruction file (e.g., `.cursorrules`, `.clauderules`). (ref: `bin/tech-agents.js → link`)
 	- ## The Orchestration Engine (The Bridge)
 		- **Logic Mixing & Prompt Optimization (AMD Core)**: 
 			- The Hub server performs a multi-stage optimized prompt assembly.
@@ -54,10 +56,9 @@
 			- The following MCPs are automatically configured during the `bootstrap` phase.
 			- **Agent Hub (Internal)**:
 				- Description:: The core orchestration server developed in this repository.
-				- Interaction:: Provides the `call_agent_command` tool to retrieve raw compiled prompts, and the `run_agent_loop` tool to execute multi-turn agent loops on the server side via client-side sampling.
-				- Loop Completion Rule:: The server-side loop execution terminates ONLY when the agent outputs the `<task_complete>` tag, preventing premature exits on generic words like "complete" or "done".
+				- Interaction:: Exposes 12 Pure V3 MCP tools (or 11 in `--strict-human-gates` mode): stateful SDLC playbook orchestration (`playbook_list`, `playbook_start`, `playbook_step`, `playbook_run_checks`, `playbook_advance`, `playbook_status`), stateless lens compilation (`lens_prompt`), catalog/guide discovery (`list_agents`), and human approval gates (`pipeline_start`, `request_approval`, `check_gate`, `pipeline_approve`).
 				- Link:: [[Internal]] (ref: `index.js`)
-				- **MCP Config Entry (Correct):** `{ "command": "node", "args": ["<ABSOLUTE_PATH>/bin/tech-agents.js", "serve"] }` — points to the CLI wrapper with the `serve` option (using stdin/stdout stream piping to forward JSON-RPC framing to `index.js`).
+				- **MCP Config Entry (Correct):** `{ "command": "node", "args": ["<ABSOLUTE_PATH>/bin/tech-agents.js", "serve"] }` (append `"--strict-human-gates"` for CLI-only gate approval) — points to the CLI wrapper with the `serve` command, which imports `index.js` in-process over stdio.
 				- **Startup Diagnostics:** `index.js` wraps `server.connect(transport)` in a `try/catch`, writing fatal errors to `process.stderr` and calling `process.exit(1)` for visibility to MCP host processes. (ref: `index.js → transport connect`)
 				- **`list_agents` Upgrade:** The `list_agents` tool dynamically detects and returns the full `mcp_usage_guide.md` text rather than a raw listing of folder names. This guarantees that any client LLM executing `list_agents` immediately receives the complete tool execution protocols, agent directory mapping, aliases, and flowchart, enabling out-of-the-box accuracy in external workspace environments. (ref: `index.js → list_agents`)
 			- **Filesystem MCP**:
@@ -151,26 +152,31 @@
 		- **Manifest-First Extraction Pattern:** Participating agents must scan the codebase and print a structured list (manifest) of all discovered entities before generating documentation, preventing omissions.
 		- **Per-Entity File Iteration:** For every entity in the manifest, the agent must generate a dedicated Logseq page in `docs/pages/` using the matching template from `docs/templates/logseq/` (e.g., `business_flow_page.md`, `technical_endpoint.md`, `technical_data_model.md`).
 		- **Cross-Linking & Registry Integration:** General summary files (e.g. `BUSINESS_FLOW.md`, `TECHNICAL_SPECS.md`) are rewritten to act as indexed list nodes linking to these generated deep-dive pages. All new pages are recorded in the global registry `docs/pages/registry.md`.
-	- ## V3 Hybrid Architecture: Agentic Engineering Harness (v2026)
-		- **Purpose:** Replaces static prompt-compiler persona roleplay with a deterministic SDLC execution engine. Separates execution into four orthogonal, decoupled primitives: Playbooks, Cognitive Lenses, Toolboxes, and Deterministic Checks & Gates. (ref: `V3_ARCHITECTURE_SPEC.md`, `[[v3-architecture-spec]]`)
+	- ## V3 Pure Architecture: Agentic Engineering Harness (v3.0.0)
+		- **Purpose:** Replaces legacy v2 prompt-compiler persona roleplay (`call_agent_command`, `run_agent_loop`, `readMarkdownDir`, `compileCommonSection`) with a deterministic SDLC execution engine built on four orthogonal primitives: Playbooks, Cognitive Lenses, Scoped Toolboxes, and Deterministic Checks & Gates. (ref: `V3_ARCHITECTURE_SPEC.md`, `[[v3-architecture-spec]]`, `index.js`)
+		- **Dependency Note:** After decommissioning `readMarkdownDir` in `engine/prompt_compiler.js` (replaced by `fs.readdir` in `scanWorkspace`), the `glob` dependency in `package.json` is unused across `index.js`, `bin/`, `engine/`, and `test/`. (ref: `package.json`, `engine/prompt_compiler.js → scanWorkspace`)
 		- **Primitive 1: Declarative Playbooks (`playbooks/*.yaml`):**
-			- State machine DAG definitions governing execution order, required input artifacts, target output artifacts, applicable standards, active toolboxes, and human gate keys.
-			- Core Playbooks: `feature_dev.yaml` (7 steps), `bug_fix.yaml` (3 steps), `workflow_dev.yaml` (3 steps), `deep_research.yaml` (2 steps), `business_synthesis.yaml` (2 steps), `security_audit.yaml` (2 steps), `pr_review.yaml` (2 steps), `consultation.yaml` (1 step), `full_sync.yaml` (2 steps).
-		- **Primitive 2: Cognitive Lenses (`lenses/*.md`):**
+			- State machine DAG definitions governing execution order, required input artifacts, target output artifacts, applicable standards, active toolboxes, conditional `when` triggers, and human gate keys.
+			- 14 Playbooks: `feature_dev.yaml` (7 steps), `product_discovery.yaml` (2 steps), `technical_refinement.yaml` (2 steps), `component_scaffold.yaml` (2 steps), `bug_fix.yaml` (3 steps), `workflow_dev.yaml` (3 steps), `deep_research.yaml` (2 steps), `business_synthesis.yaml` (2 steps), `council_debate.yaml` (3 steps), `codebase_health_audit.yaml` (3 steps), `security_audit.yaml` (2 steps), `pr_review.yaml` (2 steps), `consultation.yaml` (1 step), `full_sync.yaml` (2 steps).
+			- **Conditional Step Execution (`when`):** `evaluateStepCondition` and `advancePastSkippedSteps` evaluate declarative `when.keywords` and `when.file_exists` triggers (logical OR) during `startPlaybook` and `advanceStep`. Non-matching steps (such as `compliance` in `playbooks/feature_dev.yaml` for non-security/PII/payment features) are recorded with `skipped: true` in `state.history` and their gate status is set to `"skipped"`. (ref: `engine/playbook_runner.js → evaluateStepCondition, advancePastSkippedSteps`)
+		- **Primitive 2: Cognitive Lenses (`lenses/*.md`) & Dynamic Lens Selection:**
 			- Hyper-focused professional stances ($\le 4$ sentences, $\le 80$ words) that eliminate prompt noise and focus the model on domain trade-offs.
-			- 11 Lenses: `architect.md`, `backend.md`, `frontend.md`, `mobile.md`, `compliance.md`, `po.md`, `qa.md`, `quicky.md`, `council.md`, `automata.md`, `researcher.md`.
+			- 11 Lenses: `architect.md`, `automata.md`, `backend.md`, `compliance.md`, `council.md`, `frontend.md`, `mobile.md`, `po.md`, `qa.md`, `quicky.md`, `researcher.md`.
+			- **Dynamic Primary Lens (`lens: auto`):** Implementation steps in `playbooks/feature_dev.yaml` and `playbooks/component_scaffold.yaml` declare `lens: auto`. `getActiveStep` resolves this via `detectPrimaryLens(state.goal, cwd || projectRoot)` across Priority 1 (`lenses/mobile.md`), Priority 2 (`lenses/frontend.md`), and Priority 3 fallback (`lenses/backend.md`), unlocking dynamic stack guidance for React, Vue, Angular, and Flutter workspaces. (ref: `engine/prompt_compiler.js → detectPrimaryLens`, `engine/playbook_runner.js → getActiveStep`)
 		- **Primitive 3: Scoped Toolboxes (`engine/toolboxes.js`):**
-			- Enforces the principle of least privilege per step.
-			- Capabilities: `fs_read`, `fs_write`, `git`, `verification`, `analysis`, `search_web`.
+			- Enforces the principle of least privilege per step and enriches `compileStepPrompt` output via `getToolbox(id)` with toolbox display names, `read-only` / `read/write` status, and capability descriptions. (ref: `engine/toolboxes.js → TOOLBOXES, getToolbox, listToolboxes`, `engine/prompt_compiler.js → compileStepPrompt`)
+			- 10 Toolboxes: `fs_read`, `fs_write`, `git`, `verification`, `analysis`, `search_web`, `context7` (peer MCP), `stitch` (peer MCP), `playwright` (peer MCP), `sonarqube` (peer MCP).
 		- **Primitive 4: Deterministic Hard & Soft Checks (`checks/`, `engine/check_runner.js`):**
-			- **Hard Checks:** Local command execution via `child_process.spawn` with timeout protection. Advances only if exit code is 0. Automatically sniffs workspace for `npm test`, `pytest`, `cargo test`, `go test`, etc.
-			- **Soft Checks:** JSON Schema validation (`ajv`) of structured output artifacts (`prd_schema.json`, `adr_schema.json`, `audit_schema.json`, `acceptance_schema.json`).
-			- **Human Approval Gates:** Hardware-like pause at `.squad-state-[branch].json` until explicitly approved via `pipeline_approve` or `/squad:approve`.
-		- **Native V3 MCP Tools (ref: `index.js`):**
+			- **Hard Checks (`runHardChecks` / `resolveCheckCommands`):** Local command execution via `child_process.exec` with timeout protection (`executeCommand`). Resolves string directives (`detect:test`, `detect:lint`, `detect:typecheck`, `git:clean`), `{ cmd }`, `{ script }` (relative to `AGENTS_ROOT`), and `{ auto_detect: true, types?, fallback? }` (running all matched types rather than stopping at tests). Unknown directives fail immediately instead of passing silently. `detectProjectChecks` supports Node.js, Rust, Go, Python, Flutter/Dart, Java, and `.NET` (`*.sln`, `*.csproj`). `checks/hard/git_clean.sh` ignores `.squad-state-*.json` via `:!.squad-state-*.json`. (ref: `engine/check_runner.js → detectProjectChecks, resolveCheckCommands, runHardChecks`, `checks/hard/git_clean.sh`)
+			- **Soft Checks (`validateSchema` / `runSoftChecks`) & Prompt Schema Injection:** Recursive JSON Schema validator (`validateValue`, `validateSchema`) checking nested `properties`, `required`, `items`, `type`, `enum`, `minLength`, `minimum`, `maximum`, and `minItems` on `prd_schema.json`, `adr_schema.json`, `audit_schema.json`, and `acceptance_schema.json`. `getActiveStep` passes `step.soft_checks` into `compileStepPrompt`, which injects `## Output Artifact Schema Requirements` when schemas exist. (ref: `engine/check_runner.js → validateSchema, validateValue`, `engine/playbook_runner.js → getActiveStep`, `engine/prompt_compiler.js → compileStepPrompt`)
+			- **Human Approval Gates & Strict Mode:** Gate MCP handlers in `index.js` delegate directly to `engine/state_manager.js` (`initPipelineSession`, `requestGateApproval` with `summary` persistence, `checkGateStatus`, `approveGate`). With `tech-agents serve --strict-human-gates` (`TECH_AGENTS_STRICT_GATES=1`), `pipeline_approve` is omitted from `ListToolsRequestSchema` and rejected over MCP so humans must run `tech-agents approve <gate>` in the terminal. (ref: `engine/state_manager.js`, `index.js`, `bin/tech-agents.js`)
+		- **Native V3 MCP Tools (12 tools; 11 in `--strict-human-gates` mode) (ref: `index.js`):**
+			- `list_agents`: Enumerates all 14 playbooks, 11 cognitive lenses, and returns `docs/mcp_usage_guide.md`.
+			- `lens_prompt`: Stateless single-turn prompt compilation (`compileLensPrompt`) for any of the 11 lenses with dynamic stack knowledge.
+			- `pipeline_start`, `request_approval`, `check_gate`, `pipeline_approve`: Structural gate lifecycle tools backed by `.squad-state-[branchSlug].json`.
 			- `playbook_list`: Enumerates all available playbooks and their step counts.
-			- `playbook_start`: Initializes a playbook session, locks default gates, and sets active step index to 0.
-			- `playbook_step`: Assembles the current step's compiled prompt (Lens + input artifacts + standards + scoped toolbox).
-			- `playbook_run_checks`: Runs the step's configured hard checks and returns pass/fail diagnostics.
-			- `playbook_advance`: Validates that hard checks passed and that human gates are approved; then advances step index and records history.
+			- `playbook_start`: Initializes a playbook session, locks default gates, skips non-matching `when` steps, and sets active step.
+			- `playbook_step`: Assembles the current step's compiled prompt (Lens + output artifact + schema requirements + input artifacts + standards + dynamic stack + enriched toolbox).
+			- `playbook_run_checks`: Runs the step's configured hard checks and soft checks and returns pass/fail diagnostics.
+			- `playbook_advance`: Validates that human gates are approved, soft checks pass, and hard checks pass; advances step index, skips non-matching `when` steps, and records history.
 			- `playbook_status`: Returns structured JSON metadata of the active session, history, and gate states.
-		- **Backward Compatibility:** All legacy v2 commands and tools (`call_agent_command`, `pipeline_start`, `request_approval`, `check_gate`, `pipeline_approve`, `list_agents`) remain 100% operational.

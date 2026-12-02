@@ -177,6 +177,7 @@ async function runTests() {
     // Run hard checks
     const dCheckRes = await runActiveStepChecks(tempDir);
     assert.strictEqual(dCheckRes.pass, true);
+    assert.strictEqual(dCheckRes.hard_checks.allResults.length, 2);
     console.log("✅ component_scaffold hard checks passed (test & lint auto-detected)");
 
     // Step 2 is gated by 'execution'

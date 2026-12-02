@@ -65,7 +65,7 @@ If your IDE does not support dynamic MCP servers, you can statically link the ag
 ```bash
 npx github:SouzaEduardoAC/tech-agents link [agent-name] [target-file]
 ```
-*(Example: `npx github:SouzaEduardoAC/tech-agents link squad .cursorrules`)*
+*(Example: `npx github:SouzaEduardoAC/tech-agents link architect .cursorrules`)*
 
 You can also link the complete MCP Usage Guide to configure the client LLM with the proper tools usage protocol:
 ```bash
@@ -84,7 +84,7 @@ git pull && npm install
 
 ---
 
-## 🏗️ V3 Hybrid Architecture: Agentic Engineering Harness
+## 🏗️ V3 Pure Architecture: Agentic Engineering Harness
 
 `@souzaeduardoac/tech-agents` v3 transitions from a prompt-compiler / persona-cosplay model into a deterministic, production-grade **Agentic Engineering Harness** designed for Gemini CLI, AntiGravity, Codex, and Claude Code.
 
@@ -119,11 +119,11 @@ git pull && npm install
 ```
 
 1. **Declarative Playbooks (`playbooks/*.yaml`)**:
-   Finite State Machine definitions that enforce exact SDLC steps, input/output artifacts, applicable standards, scoped toolboxes, and human approval gates.
-   * `feature_dev`: Full cycle engineering from PRD discovery to clean pull request (7 steps).
+   Finite State Machine definitions that enforce exact SDLC steps, input/output artifacts, applicable standards, scoped toolboxes, conditional `when` step triggers, and human approval gates.
+   * `feature_dev`: Full cycle engineering from PRD discovery to clean pull request (7 steps, with conditional `when` compliance step and `lens: auto` implementation).
    * `product_discovery`: Interactive requirements elicitation and formal PRD formulation for Product Managers without code generation (2 steps).
    * `technical_refinement`: Technical feasibility analysis and granular implementation planning for Tech Leads in refinement meetings (2 steps).
-   * `component_scaffold`: Rapid specification and test-verified implementation of isolated components or API endpoints (2 steps).
+   * `component_scaffold`: Rapid specification and test-verified implementation of isolated components or API endpoints (2 steps, using `lens: auto`).
    * `bug_fix`: Targeted reproduction, patch application, and regression test verification (3 steps).
    * `workflow_dev`: Event-driven automation workflow design, payload mapping, and failure recovery (3 steps).
    * `deep_research`: Problem space framing, comparative empirical benchmarking, and executive research synthesis (2 steps).
@@ -136,7 +136,7 @@ git pull && npm install
    * `full_sync`: Exhaustive Logseq graph and documentation synchronization (2 steps).
 
 2. **Cognitive Lenses (`lenses/*.md`)**:
-   Hyper-concise professional stances ($\le 4$ sentences, $\le 80$ words) replacing verbose persona roleplay and eliminating up to 70% of LLM prompt bloat while sharpening domain focus.
+   Hyper-concise professional stances ($\le 4$ sentences, $\le 80$ words) replacing verbose persona roleplay and eliminating up to 70% of LLM prompt bloat while sharpening domain focus. Implementation steps can set `lens: auto` (`detectPrimaryLens`) to resolve `lenses/mobile.md`, `lenses/frontend.md`, or `lenses/backend.md` from workspace files and goal context.
    * `architect.md`, `backend.md`, `frontend.md`, `mobile.md`, `compliance.md`, `po.md`, `qa.md`, `quicky.md`, `council.md`, `automata.md`, `researcher.md`.
 
 3. **Scoped Toolboxes (`engine/toolboxes.js`)**:
@@ -153,9 +153,9 @@ git pull && npm install
    * `sonarqube` *(Peer MCP)*: Code quality metrics, security hotspots, and quality gates (`quality_gate`, `issues`, `measures_component`).
 
 4. **Deterministic Hard & Soft Checks (`checks/`)**:
-   * **Hard Checks**: Local terminal command execution with timeout protection (`child_process.spawn`). Step advancement is **physically refused** if any test runner, linter, or git status check fails with a non-zero exit code.
-   * **Soft Checks**: JSON Schema validation (`ajv`) for generated artifacts (PRD, ADR, Audit report, Acceptance report).
-   * **Approval Gates**: Structural MCP-enforced gates (`prd`, `plan`, `compliance`, `execution`, `acceptance`) in `.squad-state-[branch].json` that prevent LLMs from self-approving milestone transitions.
+   * **Hard Checks**: Local terminal command execution with timeout protection (`child_process.exec`). Supports explicit `cmd`, `script`, `auto_detect`, and string directives (`detect:test`, `detect:lint`, `detect:typecheck`, `git:clean`). Step advancement is **physically refused** if any test runner, linter, or git cleanliness check fails with a non-zero exit code.
+   * **Soft Checks**: Recursive JSON Schema validation (`engine/check_runner.js` `validateSchema`) for generated artifacts (PRD, ADR, Audit report, Acceptance report), with schemas injected directly into `playbook_step` prompts.
+   * **Approval Gates**: Structural MCP-enforced gates (`prd`, `plan`, `compliance`, `execution`, `acceptance`) in `.squad-state-[branch].json` that prevent LLMs from self-approving milestone transitions. Approve via `tech-agents approve <gate>` in the terminal (mandatory when running `tech-agents serve --strict-human-gates`, which disables MCP `pipeline_approve`) or via `pipeline_approve` in standard mode.
 
 ---
 
@@ -243,7 +243,7 @@ playbook_step();
 // 3. Complete step work, then request human sign-off on the gate
 request_approval({ gate: "prd", summary: "PRD completed with 3 Gherkin scenarios" });
 
-// 4. Human approves the gate in chat or via tool
+// 4. Human approves the gate in terminal (`tech-agents approve prd`) or via tool in standard mode
 pipeline_approve({ gate: "prd" });
 
 // 5. Advance to next step (checks & gates verified automatically)
@@ -261,11 +261,10 @@ playbook_status();
 |------|-------------|
 | `lens_prompt` | Stateless single-turn prompt compilation for any of the 11 Cognitive Lenses with dynamic stack knowledge. |
 | `list_agents` | Lists all available Playbooks, Cognitive Lenses, and returns the complete MCP Usage Guide. |
-| `run_agent_loop` | Executes server-managed multi-turn loop via MCP client LLM sampling. |
 | `pipeline_start` | Initializes a pipeline session and locks approval gates in `.squad-state-[branch].json`. |
 | `request_approval` | Signals phase completion and sets gate to `pending`. |
 | `check_gate` | Verifies gate is `approved` before starting next phase. |
-| `pipeline_approve` | Approves a specific pipeline gate to unblock the next phase. |
+| `pipeline_approve` | Approves a specific pipeline gate to unblock the next phase (disabled when running `tech-agents serve --strict-human-gates`; use `tech-agents approve <gate>` instead). |
 
 ### 3. Cursor & Codex IDEs (System Rules & Persona Linking)
 For Cursor, VS Code, or other IDEs using context files (like `.cursorrules` or custom system instructions), you link the agent's core identity file directly into your workspace.
@@ -273,7 +272,7 @@ For Cursor, VS Code, or other IDEs using context files (like `.cursorrules` or c
     ```bash
     npx github:SouzaEduardoAC/tech-agents link [agent-name] [target-file]
     ```
-    *(e.g., `npx github:SouzaEduardoAC/tech-agents link squad .cursorrules`, `link quicky .cursorrules`, or `npx github:SouzaEduardoAC/tech-agents link mcp .clauderules` to link the complete MCP Usage Guide)*
+    *(e.g., `npx github:SouzaEduardoAC/tech-agents link architect .cursorrules`, `link quicky .cursorrules`, or `npx github:SouzaEduardoAC/tech-agents link mcp .clauderules` to link the complete MCP Usage Guide)*
 *   **Usage**: The IDE model immediately inherits that agent's complete persona, skills, and guardrails. Simply reference `@.cursorrules` in your Composer or sidebar chat to execute the flow.
 
 ---

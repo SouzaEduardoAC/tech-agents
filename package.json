@@ -16,7 +16,6 @@
     "@modelcontextprotocol/sdk": "^1.32.1",
     "commander": "^15.0.0",
     "fs-extra": "^11.4.1",
-    "glob": "^13.0.6",
     "yaml": "^2.9.1"
   }
 }

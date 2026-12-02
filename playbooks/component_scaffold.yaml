@@ -23,7 +23,7 @@ steps:
 
   - id: implement_and_test
     name: Implementation & Test Verification (Backend/Frontend)
-    lens: lenses/backend.md
+    lens: auto
     toolbox:
       - fs_read
       - fs_write

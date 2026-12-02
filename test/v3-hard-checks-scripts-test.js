@@ -16,6 +16,30 @@ test("checks/hard: git_clean.sh succeeds on clean or reports status", async () =
   assert.equal(typeof res.exitCode, "number");
 });
 
+test("checks/hard: git_clean.sh ignores .squad-state-*.json and fails on dirty files", async () => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "check-git-clean-"));
+  try {
+    const { execSync } = await import("child_process");
+    execSync("git init", { cwd: tempDir, stdio: "ignore" });
+    execSync("git config user.name 'Test'", { cwd: tempDir, stdio: "ignore" });
+    execSync("git config user.email 'test@example.com'", { cwd: tempDir, stdio: "ignore" });
+    await fs.writeFile(path.join(tempDir, "README.md"), "# Init\n");
+    execSync('git add README.md && git commit -m "init"', { cwd: tempDir, stdio: "ignore" });
+
+    await fs.writeJson(path.join(tempDir, ".squad-state-main.json"), { session_id: "123" });
+    const cleanRes = await executeCommand(`${GIT_CLEAN_SH} "${tempDir}"`, { cwd: tempDir });
+    assert.equal(cleanRes.pass, true);
+    assert.equal(cleanRes.exitCode, 0);
+
+    await fs.writeFile(path.join(tempDir, "dirty.txt"), "dirty\n");
+    const dirtyRes = await executeCommand(`${GIT_CLEAN_SH} "${tempDir}"`, { cwd: tempDir });
+    assert.equal(dirtyRes.pass, false);
+    assert.equal(dirtyRes.exitCode, 1);
+  } finally {
+    await fs.remove(tempDir);
+  }
+});
+
 test("checks/hard: standard_test.sh detection and execution", async (t) => {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "check-test-"));
 

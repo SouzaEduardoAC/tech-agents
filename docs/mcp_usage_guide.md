@@ -7,13 +7,13 @@ A foundational reference skill that teaches any LLM how to interact with the Age
 
 ## 1. Overview & Architecture
 
-The Agent Hub MCP server exposes **11 tools**:
-- **V3 Playbook Tools**: `playbook_list`, `playbook_start`, `playbook_step`, `playbook_run_checks`, `playbook_advance`, `playbook_status`.
-- **Stateless Lens Tool**: `lens_prompt` (compiles single-turn prompts with 11 Cognitive Lenses and stack context).
-- **Execution & Human Approval Gate Tools**: `list_agents`, `run_agent_loop`, `pipeline_start`, `request_approval`, `check_gate`, `pipeline_approve`.
+The Agent Hub MCP server exposes **12 tools** (or **11 tools** when started with `--strict-human-gates`):
+- **V3 Playbook Tools (6)**: `playbook_list`, `playbook_start`, `playbook_step`, `playbook_run_checks`, `playbook_advance`, `playbook_status`.
+- **Discovery & Stateless Lens Tools (2)**: `list_agents`, `lens_prompt` (compiles single-turn prompts with 11 Cognitive Lenses and stack context).
+- **Human Approval Gate Tools (4, or 3 in strict mode)**: `pipeline_start`, `request_approval`, `check_gate`, `pipeline_approve` (omitted from `tools/list` and blocked over MCP when `tech-agents serve --strict-human-gates` is used; humans approve via `tech-agents approve <gate>`).
 
 **Core Principle:** 
-- Execution is driven by finite state machine DAGs (`playbooks/*.yaml`). The server enforces scoped tool permissions (`toolboxes.js`), lightweight professional stances (`lenses/*.md`), and deterministic hard checks (local tests/linters) and human approval gates (`.squad-state-[branch].json`). Hallucinated progression is physically impossible.
+- Execution is driven by finite state machine DAGs (`playbooks/*.yaml`), including conditional `when` step triggers and dynamic `lens: auto` resolution. The server enforces scoped tool permissions (`engine/toolboxes.js`), lightweight professional stances (`lenses/*.md`), deterministic hard checks (local tests/linters/git cleanliness via `engine/check_runner.js`), recursive soft-check JSON Schema validation, and human approval gates (`.squad-state-[branch].json`). Hallucinated progression is physically impossible.
 
 ---
 
@@ -136,7 +136,7 @@ playbook_advance()
 playbook_step()
 
 // 6. Draft docs/pages/...-prd.md
-// 7. Request approval for 'prd' gate via /squad:approve prd or pipeline_approve
+// 7. Request approval for 'prd' gate; human approves via `tech-agents approve prd` (or `pipeline_approve` in standard mode)
 // 8. Advance to complete
 playbook_advance()
 ```
