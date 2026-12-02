@@ -4,7 +4,7 @@ import fs from "fs-extra";
 import os from "os";
 import { fileURLToPath } from "url";
 import { extractStructuredData, runSoftChecks } from "../engine/check_runner.js";
-import { startPlaybook, advanceStep, runActiveStepChecks } from "../engine/playbook_runner.js";
+import { startPlaybook, getActiveStep, advanceStep, runActiveStepChecks } from "../engine/playbook_runner.js";
 import { approveGate, requestGateApproval } from "../engine/state_manager.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -112,6 +112,12 @@ Some markdown here.`;
     assert.strictEqual(advStep1.active_step.id, "prd_formulation");
 
     // Step 2: prd_formulation (soft_checks: [checks/schemas/prd_schema.json], gate: prd)
+    const step2Context = await getActiveStep(tempDir);
+    assert(step2Context.compiledPrompt.includes("## Output Artifact Schema Requirements"));
+    assert(step2Context.compiledPrompt.includes("prd_schema.json"));
+    assert(step2Context.compiledPrompt.includes("moscow_prioritization"));
+    console.log("✅ PASS getActiveStep injects soft-check schema requirements into compiledPrompt");
+
     // Approve gate first
     await requestGateApproval({ gate: "prd", summary: "PRD drafted", cwd: tempDir });
     await approveGate({ gate: "prd", cwd: tempDir });

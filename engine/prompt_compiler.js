@@ -1,8 +1,8 @@
 import fs from "fs-extra";
 import path from "path";
-import { glob } from "glob";
 import { fileURLToPath } from "url";
-import { resolveStateFilePath, isInsideHub, getComplianceMandate } from "./state_manager.js";
+import { resolveStateFilePath, isInsideHub, getComplianceMandate, isStrictHumanGatesEnabled } from "./state_manager.js";
+import { getToolbox } from "./toolboxes.js";
 
 const AGENTS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -45,91 +45,6 @@ export async function resolveProbes(content) {
   return resolvedContent;
 }
 
-export async function readMarkdownDir(dirPath) {
-  if (!(await fs.pathExists(dirPath))) return "";
-  const globPattern = path.join(dirPath, "*.md").replace(/\\/g, "/");
-  const files = await glob(globPattern);
-  let content = "";
-  for (const file of files) {
-    const fileContent = await fs.readFile(file, "utf-8");
-    const fileName = path.basename(file);
-    content += `\n### File: ${fileName}\n${fileContent}\n`;
-  }
-  return content;
-}
-
-/**
- * Combines deduplication and heuristic relevance filtering to optimize injected common files.
- */
-export async function compileCommonSection(dirPath, searchTarget, cattedBasenames, category) {
-  if (!(await fs.pathExists(dirPath))) return "";
-  const files = await fs.readdir(dirPath);
-  let content = "";
-
-  for (const file of files) {
-    if (!file.endsWith(".md") && !file.endsWith(".toml")) continue;
-    const basename = path.basename(file);
-
-    // 1. Deduplication
-    if (cattedBasenames.has(basename)) {
-      continue;
-    }
-
-    // 2. Heuristic Relevance Filtering
-    let isRelevant = false;
-    if (category === "knowledge") {
-      if (basename === "auth_standard.md") {
-        isRelevant = /auth|security|login|session|token|secret|jwt/.test(searchTarget);
-      } else if (basename === "git_standard.md" || basename === "licensing.md" || basename === "testing_standard.md") {
-        isRelevant = /create|implement|fix|refactor|audit|reviewer|test|dependency|npm|install/.test(searchTarget);
-      } else {
-        isRelevant = true;
-      }
-    } else if (category === "skills") {
-      const hasLogseq = cattedBasenames.has("logseq_knowledge.md");
-      const hasAgentReviewer = [...cattedBasenames].some((n) => n.endsWith("reviewer.md"));
-      const hasAgentSecurityAuditor = [...cattedBasenames].some((n) => n.endsWith("security_auditor.md"));
-
-      if (basename === "logseq_knowledge.md") {
-        isRelevant = false;
-      } else if (basename === "doc_maintainer.md") {
-        isRelevant = !hasLogseq && /docs|document/.test(searchTarget) && !/logseq/.test(searchTarget);
-      } else if (basename === "base_reviewer.md") {
-        isRelevant =
-          !hasAgentReviewer &&
-          /audit|review|create|implement|security|test|bottleneck|perf|fix|refactor/.test(searchTarget);
-      } else if (basename === "base_security_auditor.md") {
-        isRelevant =
-          !hasAgentSecurityAuditor &&
-          /audit|review|create|implement|security|test|bottleneck|perf|fix|refactor/.test(searchTarget);
-      } else if (basename === "business_synthesis.md") {
-        isRelevant = /synthesize|translate|export|stakeholder|business|report|decoder/.test(searchTarget);
-      } else if (basename === "investigation.md") {
-        isRelevant =
-          /analyze|analyse|investigation|investigate|simulate|hypothetical|what if|how would|behavior|behaviour|trace|csv|json|parse|data file/.test(
-            searchTarget
-          );
-      } else if (basename === "pr_review.md") {
-        isRelevant =
-          /review|pull.?request|pull request|merge.?request|merge request|\bpr\b|\bmr\b|github\.com.*pull|gitlab\.com.*merge|dev\.azure\.com.*pullrequest|visualstudio\.com.*pullrequest/.test(
-            searchTarget
-          );
-      } else if (basename === "mcp_usage_guide.md") {
-        isRelevant = true;
-      } else {
-        isRelevant = true;
-      }
-    }
-
-    if (isRelevant) {
-      const fileContent = await fs.readFile(path.join(dirPath, file), "utf-8");
-      content += `\n### File: ${basename}\n${fileContent}\n`;
-    }
-  }
-
-  return content;
-}
-
 /**
  * Scans the workspace for technology stack marker files.
  */
@@ -149,6 +64,76 @@ export async function scanWorkspace(customCwd) {
   }
 
   return { rootFiles, moduleFiles };
+}
+
+/**
+ * Detects the primary implementation lens ("lenses/mobile.md", "lenses/frontend.md", or "lenses/backend.md")
+ * based on workspace files and goal keywords.
+ */
+export async function detectPrimaryLens(goal = "", customCwd) {
+  const targetDir = customCwd || process.cwd();
+  const goalLower = (goal || "").toLowerCase();
+
+  // 1. Explicit goal intent takes precedence over incidental workspace markers (important for monorepos)
+  const hasMobileGoal = /\b(flutter|dart|ios|android|mobile)\b/.test(goalLower);
+  const hasFrontendGoal = /\b(react|vue|angular|svelte|nextjs|next\.js|frontend|ui component|css|tailwind)\b/.test(goalLower);
+  const hasBackendGoal = /\b(backend|api|endpoint|server|database|microservice|golang|spring boot|dotnet|c#)\b/.test(goalLower);
+
+  if (hasMobileGoal && !hasBackendGoal && !hasFrontendGoal) {
+    return "lenses/mobile.md";
+  }
+  if (hasFrontendGoal && !hasBackendGoal && !hasMobileGoal) {
+    return "lenses/frontend.md";
+  }
+  if (hasBackendGoal && !hasFrontendGoal && !hasMobileGoal) {
+    return "lenses/backend.md";
+  }
+  if (hasMobileGoal) {
+    return "lenses/mobile.md";
+  }
+  if (hasFrontendGoal) {
+    return "lenses/frontend.md";
+  }
+
+  // 2. Fallback to workspace marker files when goal does not specify a target layer
+  const { rootFiles, moduleFiles } = await scanWorkspace(targetDir);
+  const allFiles = [...rootFiles, ...moduleFiles.map((m) => m.file)];
+
+  if (allFiles.some((f) => f === "pubspec.yaml" || f.endsWith(".dart"))) {
+    return "lenses/mobile.md";
+  }
+
+  const hasFrontendFiles = allFiles.some(
+    (f) =>
+      f === "angular.json" ||
+      f === "vue.config.js" ||
+      f.endsWith(".vue") ||
+      f === "App.tsx" ||
+      f === "App.jsx"
+  );
+  if (hasFrontendFiles) {
+    return "lenses/frontend.md";
+  }
+
+  const pkgPaths = [];
+  if (rootFiles.includes("package.json")) {
+    pkgPaths.push(path.join(targetDir, "package.json"));
+  }
+  for (const { file, module } of moduleFiles) {
+    if (file === "package.json") {
+      pkgPaths.push(path.join(targetDir, module, "package.json"));
+    }
+  }
+  const frontendDeps = ['"react"', '"vue"', '"@angular/core"', '"svelte"', '"next"'];
+  for (const pkgPath of pkgPaths) {
+    const pkgContent = await fs.readFile(pkgPath, "utf8").catch(() => "");
+    if (frontendDeps.some((dep) => pkgContent.includes(dep))) {
+      return "lenses/frontend.md";
+    }
+  }
+
+  // 3. Default Fallback
+  return "lenses/backend.md";
 }
 
 /**
@@ -343,6 +328,7 @@ export async function compileStepPrompt({
   gate = null,
   standards = [],
   toolbox = [],
+  softChecks = [],
   customCwd,
 }) {
   const { projectRoot } = await resolveStateFilePath(customCwd);
@@ -384,16 +370,49 @@ Ensure the file is created with comprehensive, high-fidelity content before conc
 `;
   }
 
+  // 2b. Output Artifact Schema Requirements (Soft Checks)
+  let schemaSection = "";
+  if (Array.isArray(softChecks) && softChecks.length > 0) {
+    const schemaBlocks = [];
+    for (const schemaRef of softChecks) {
+      const schemaPath = path.isAbsolute(schemaRef) ? schemaRef : path.join(AGENTS_ROOT, schemaRef);
+      if (await fs.pathExists(schemaPath)) {
+        const schema = await fs.readJson(schemaPath);
+        const schemaName = path.basename(schemaRef);
+        const titleLabel = schema.title ? `${schema.title} (${schemaName})` : schemaName;
+        const spec = JSON.stringify(
+          {
+            required: schema.required || [],
+            properties: schema.properties || {},
+          },
+          null,
+          2
+        );
+        schemaBlocks.push(`### Schema: ${titleLabel}\n\`\`\`json\n${spec}\n\`\`\``);
+      }
+    }
+    if (schemaBlocks.length > 0) {
+      schemaSection = `## Output Artifact Schema Requirements
+Your output artifact will be machine-validated against the schema below. Include a valid YAML frontmatter block (\`--- ... ---\`) or fenced \`json\` code block containing all required fields:
+${schemaBlocks.join("\n\n")}
+
+`;
+    }
+  }
+
   // 3. Human Approval Gate Directive
   let gateSection = "";
   if (gate) {
     const resolvedOutput = outputArtifact ? interpolateVariables(outputArtifact, vars) : "";
+    const approvalStep = isStrictHumanGatesEnabled()
+      ? `3. Await human approval (human runs \`tech-agents approve ${gate}\` in their terminal) before attempting to advance the step.`
+      : `3. Await human approval (\`/squad:approve ${gate}\` or \`pipeline_approve\`) before attempting to advance the step.`;
     gateSection = `## Mandatory Human Approval Checkpoint
 ⚠️ **GATE REQUIRED:** Advancing past this step is physically blocked by human approval gate: \`${gate}\`.
 Upon creating the required artifact, you MUST:
 1. Stop further autonomous actions.
 2. Call \`request_approval(gate="${gate}"${resolvedOutput ? `, artifact_path="${resolvedOutput}"` : ""}, summary="<brief summary of changes>")\`.
-3. Await human approval (\`/squad:approve ${gate}\` or \`pipeline_approve\`) before attempting to advance the step.
+${approvalStep}
 
 `;
   }
@@ -439,7 +458,12 @@ Upon creating the required artifact, you MUST:
   // 7. Toolbox Permissions
   const toolboxSection = `## Active Toolbox Permissions
 You are authorized to use tools in the following categories for this step:
-${toolbox.map((t) => `- \`${t}\``).join("\n")}
+${toolbox.map((t) => {
+  const tb = getToolbox(t);
+  if (!tb) return `- \`${t}\``;
+  const mode = tb.readOnly ? "read-only" : "read/write";
+  return `- \`${t}\` (${tb.name}, ${mode}): ${tb.description}`;
+}).join("\n")}
 Ensure you adhere strictly to the principle of least privilege.
 
 `;
@@ -450,7 +474,7 @@ Ensure you adhere strictly to the principle of least privilege.
     compliance = `\n\n${await getComplianceMandate(projectRoot)}`;
   }
 
-  const prompt = `${header}${descriptionSection}${lensSection}${outputArtifactSection}${gateSection}${artifactsContent}${standardsContent}${dynamicKnowledgeContent}${toolboxSection}${compliance}`;
+  const prompt = `${header}${descriptionSection}${lensSection}${outputArtifactSection}${schemaSection}${gateSection}${artifactsContent}${standardsContent}${dynamicKnowledgeContent}${toolboxSection}${compliance}`;
   return resolveProbes(interpolateVariables(prompt, vars));
 }
 

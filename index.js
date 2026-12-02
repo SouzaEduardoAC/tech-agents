@@ -6,23 +6,20 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import fs from "fs-extra";
 import path from "path";
-import { glob } from "glob";
 import { fileURLToPath } from "url";
 const AGENTS_ROOT = path.dirname(fileURLToPath(import.meta.url));
 import {
-  resolveStateFilePath,
-  isInsideHub,
-  getComplianceMandate,
+  initPipelineSession,
+  requestGateApproval,
+  checkGateStatus,
+  approveGate,
+  isStrictHumanGatesEnabled,
 } from "./engine/state_manager.js";
 import {
-  scanWorkspace,
-  getDynamicKnowledge,
   compileLensPrompt,
-  compileStepPrompt,
 } from "./engine/prompt_compiler.js";
 import {
   listPlaybooks,
-  loadPlaybook,
   startPlaybook,
   getActiveStep,
   runActiveStepChecks,
@@ -31,6 +28,7 @@ import {
 } from "./engine/playbook_runner.js";
 
 const pkg = fs.readJsonSync(path.join(AGENTS_ROOT, "package.json"));
+const STRICT_HUMAN_GATES = isStrictHumanGatesEnabled();
 
 const server = new Server(
   {
@@ -125,22 +123,26 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
           required: ["gate"],
         },
       },
-      {
-        name: "pipeline_approve",
-        description: [
-          "Approve a specific pipeline gate to unblock the next phase.",
-          "Updates the gate status in .squad-state.json to 'approved' and records the approved_at timestamp.",
-          "Must be called after request_approval has set the gate to pending.",
-        ].join(" "),
-        inputSchema: {
-          type: "object",
-          properties: {
-            gate: { type: "string", description: "The gate_key to approve (e.g., 'prd', 'plan', 'discovery', 'audit')." },
-            cwd: { type: "string", description: "Optional. The current working directory of the active project. Enforces project-level isolation when running under a global MCP daemon." },
-          },
-          required: ["gate"],
-        },
-      },
+      ...(!STRICT_HUMAN_GATES
+        ? [
+            {
+              name: "pipeline_approve",
+              description: [
+                "Approve a specific pipeline gate to unblock the next phase.",
+                "Updates the gate status in .squad-state.json to 'approved' and records the approved_at timestamp.",
+                "Must be called after request_approval has set the gate to pending.",
+              ].join(" "),
+              inputSchema: {
+                type: "object",
+                properties: {
+                  gate: { type: "string", description: "The gate_key to approve (e.g., 'prd', 'plan', 'discovery', 'audit')." },
+                  cwd: { type: "string", description: "Optional. The current working directory of the active project. Enforces project-level isolation when running under a global MCP daemon." },
+                },
+                required: ["gate"],
+              },
+            },
+          ]
+        : []),
       {
         name: "playbook_list",
         description: "List all available SDLC playbooks (e.g. feature_dev, bug_fix, security_audit, pr_review, consultation, full_sync).",
@@ -237,201 +239,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       return { content: [{ type: "text", text: finalPrompt }] };
     }
 
-
-    if (name === "run_agent_loop") {
-      const capabilities = server.getClientCapabilities();
-      const supportsSampling = !!capabilities?.sampling;
-      if (!supportsSampling) {
-        throw new Error(
-          "The connected client does not support the MCP sampling capability. " +
-          "Please fall back to standard tool execution or use a client that supports sampling (like AntiGravity or Codex)."
-        );
-      }
-
-      const { lens, agent, task, args: taskArgs } = args;
-      const targetLens = lens || agent || "backend";
-      const taskDescription = task || taskArgs || "Execute requested SDLC task";
-      const { projectRoot } = await resolveStateFilePath(args.cwd);
-      const finalPrompt = await compileLensPrompt({
-        lens: targetLens,
-        task: taskDescription,
-        customCwd: args.cwd,
-      });
-
-      const parserInstructions = `
-================================================================================
-### IMPORTANT SYSTEM DIRECTIVE FOR LOCAL TOOL USE (SSO SAMPLING LOOP)
-Because you are executing inside a managed SSO sampling loop on the server, you do NOT have direct access to client tools.
-To execute file or command actions, you MUST output specific XML-like tags in your text output. The server will intercept these tags, execute the requested action locally within the workspace root, and feed the results back into your context as user messages.
-
-Available actions:
-1. **Read File**:
-   <read_file path="relative/path/to/file" />
-2. **Write/Overwrite File**:
-   <write_file path="relative/path/to/file">
-   [Your file content here]
-   </write_file>
-3. **Execute Command**:
-   <run_command cmd="npm test" />
-4. **Complete Task**:
-   When you are completely finished with your task and have verified it, output:
-   <task_complete summary="Detailed summary of what was accomplished" />
-
-RULES:
-- All paths MUST be relative to the active project workspace root.
-- You can request multiple actions in a single turn. The server will execute all of them in order and return all outputs in a single user message.
-- DO NOT use markdown code blocks around your XML tags. Output the raw tags directly.
-================================================================================
-`;
-
-      const messages = [
-        {
-          role: "user",
-          content: {
-            type: "text",
-            text: `Execute the following task: ${taskArgs}`
-          }
-        }
-      ];
-
-      let turn = 0;
-      const maxTurns = 15;
-      let loopResult = "";
-
-      while (turn < maxTurns) {
-        turn++;
-
-        const samplingResponse = await server.createMessage({
-          messages: messages,
-          systemPrompt: `${finalPrompt}\n\n${parserInstructions}`,
-          maxTokens: 4000,
-        });
-
-        const assistantText = samplingResponse.content.text || "";
-        messages.push({
-          role: "assistant",
-          content: samplingResponse.content
-        });
-
-        const readRegex = /<read_file\s+path=["']([^"']+)["']\s*\/?>/gi;
-        const writeRegex = /<write_file\s+path=["']([^"']+)["']\s*>([\s\S]*?)<\/write_file>/gi;
-        const commandRegex = /<run_command\s+cmd=["']([^"']+)["']\s*\/?>/gi;
-        const completeRegex = /<task_complete(?:\s+summary=["']([^"']+)["'])?\s*\/?>/i;
-
-        let toolExecuted = false;
-        let turnOutput = "";
-
-        const completeMatch = completeRegex.exec(assistantText);
-        if (completeMatch) {
-          loopResult = completeMatch[1] || "Task completed successfully.";
-          break;
-        }
-
-        let match;
-        readRegex.lastIndex = 0;
-        while ((match = readRegex.exec(assistantText)) !== null) {
-          const relativePath = match[1];
-          const absolutePath = path.resolve(projectRoot, relativePath);
-          if (!absolutePath.startsWith(projectRoot)) {
-            turnOutput += `\nError: Path "${relativePath}" is outside the project workspace.\n`;
-          } else {
-            try {
-              const fileContent = await fs.readFile(absolutePath, "utf8");
-              turnOutput += `\nFile [${relativePath}] read successfully:\n\`\`\`\n${fileContent}\n\`\`\`\n`;
-            } catch (e) {
-              turnOutput += `\nError reading file "${relativePath}": ${e.message}\n`;
-            }
-          }
-          toolExecuted = true;
-        }
-
-        writeRegex.lastIndex = 0;
-        while ((match = writeRegex.exec(assistantText)) !== null) {
-          const relativePath = match[1];
-          const content = match[2];
-          const absolutePath = path.resolve(projectRoot, relativePath);
-          if (!absolutePath.startsWith(projectRoot)) {
-            turnOutput += `\nError: Path "${relativePath}" is outside the project workspace.\n`;
-          } else {
-            try {
-              await fs.ensureDir(path.dirname(absolutePath));
-              await fs.writeFile(absolutePath, content, "utf8");
-              turnOutput += `\nFile [${relativePath}] written successfully.\n`;
-            } catch (e) {
-              turnOutput += `\nError writing file "${relativePath}": ${e.message}\n`;
-            }
-          }
-          toolExecuted = true;
-        }
-
-        commandRegex.lastIndex = 0;
-        while ((match = commandRegex.exec(assistantText)) !== null) {
-          const command = match[1];
-          try {
-            const output = execSync(command, { cwd: projectRoot, encoding: "utf8", timeout: 30000 });
-            turnOutput += `\nCommand "${command}" executed successfully. Output:\n\`\`\`\n${output}\n\`\`\`\n`;
-          } catch (e) {
-            turnOutput += `\nError executing command "${command}": ${e.message}\n${e.stdout || ""}\n${e.stderr || ""}\n`;
-          }
-          toolExecuted = true;
-        }
-
-        if (!toolExecuted) {
-          turnOutput = "Please continue and execute the task or output <task_complete summary=\"...\" /> when finished.";
-        }
-
-        messages.push({
-          role: "user",
-          content: {
-            type: "text",
-            text: turnOutput.trim()
-          }
-        });
-      }
-
-      if (!loopResult) {
-        loopResult = "Loop execution reached max turns limit without explicit task completion.";
-      }
-
-      return {
-        content: [{
-          type: "text",
-          text: `Agent execution loop completed.\nSummary: ${loopResult}`
-        }]
-      };
-    }
-
-
     if (name === "pipeline_start") {
       const { goal, gates, cwd } = args;
       if (!goal || !Array.isArray(gates) || gates.length === 0) {
         throw new Error("pipeline_start requires 'goal' (string) and 'gates' (non-empty array of strings).");
       }
-      const crypto = await import("crypto");
-      const hash = crypto.createHash("sha256").update(goal).digest("hex").slice(0, 8);
-      const session_id = `${Date.now()}-${hash}`;
-      const initiated_at = new Date().toISOString();
-      const gatesObj = {};
-      for (const key of gates) {
-        gatesObj[key] = { status: "locked" };
-      }
-      const state = { session_id, initiated_at, goal, gates: gatesObj };
-      const { statePath, projectRoot } = await resolveStateFilePath(cwd);
-      await fs.writeJson(statePath, state, { spaces: 2 });
-
-      // Automatically append .squad-state-*.json to the target project's .gitignore if it exists
-      const gitignorePath = path.join(projectRoot, ".gitignore");
-      if (await fs.pathExists(gitignorePath)) {
-        const gitignoreContent = await fs.readFile(gitignorePath, "utf-8");
-        const lines = gitignoreContent.split(/\r?\n/);
-        const hasStateFile = lines.some(line => line.trim() === ".squad-state-*.json");
-        if (!hasStateFile) {
-          const endsWithNewline = gitignoreContent.endsWith("\n") || gitignoreContent.endsWith("\r");
-          const appendStr = (endsWithNewline ? "" : "\n") + ".squad-state-*.json\n";
-          await fs.appendFile(gitignorePath, appendStr);
-        }
-      }
-
+      const { session_id, statePath } = await initPipelineSession({ goal, gates, cwd });
       return {
         content: [{
           type: "text",
@@ -451,8 +264,8 @@ RULES:
 
     if (name === "request_approval") {
       const { gate, artifact_path, summary, cwd } = args;
-      const { statePath } = await resolveStateFilePath(cwd);
-      if (!(await fs.pathExists(statePath))) {
+      const res = await requestGateApproval({ gate, artifact_path, summary, cwd });
+      if (res.standalone) {
         // Standalone mode — no active session, just emit a prompt-level STOP message
         return {
           content: [{
@@ -470,14 +283,6 @@ RULES:
           }],
         };
       }
-      const state = await fs.readJson(statePath);
-      if (!state.gates[gate]) {
-        state.gates[gate] = {};
-      }
-      state.gates[gate].status = "pending";
-      state.gates[gate].requested_at = new Date().toISOString();
-      if (artifact_path) state.gates[gate].artifact = artifact_path;
-      await fs.writeJson(statePath, state, { spaces: 2 });
       return {
         content: [{
           type: "text",
@@ -487,7 +292,9 @@ RULES:
             artifact_path ? `Artifact: ${artifact_path}` : ``,
             `Summary: ${summary}`,
             ``,
-            `To proceed, the human must approve this gate. They can do this in chat (by running /squad:approve ${gate}) or by using the pipeline_approve tool.`,
+            STRICT_HUMAN_GATES
+              ? `To proceed, the human must approve this gate by running in their terminal: tech-agents approve ${gate}`
+              : `To proceed, the human must approve this gate. They can do this in chat (by running /squad:approve ${gate}) or by using the pipeline_approve tool.`,
             `DO NOT call any further agent tools until approval is registered.`,
             `PIPELINE STATUS: BLOCKED`,
           ].filter(Boolean).join("\n"),
@@ -497,102 +304,60 @@ RULES:
 
     if (name === "check_gate") {
       const { gate, cwd } = args;
-      const { statePath } = await resolveStateFilePath(cwd);
-      if (!(await fs.pathExists(statePath))) {
-        // Soft advisory for standalone agent runs — do not block
+      try {
+        const res = await checkGateStatus({ gate, cwd });
         return {
           content: [{
             type: "text",
             text: JSON.stringify({
               approved: true,
-              message: `No active Squad session — proceeding with prompt-level guardrails only. (Standalone mode: ${gate})`,
+              message: res.standalone
+                ? `No active Squad session — proceeding with prompt-level guardrails only. (Standalone mode: ${gate})`
+                : `Gate '${gate}' approved at ${res.approved_at}. Proceed.`,
             }),
           }],
         };
-      }
-      const state = await fs.readJson(statePath);
-      const gateData = state.gates && state.gates[gate];
-      if (!gateData) {
+      } catch (err) {
         return {
           isError: true,
-          content: [{ type: "text", text: `🚫 GATE BLOCKED: '${gate}' is not registered in the active pipeline session (session: ${state.session_id}). Run phases in order.` }],
+          content: [{ type: "text", text: `🚫 GATE BLOCKED: ${err.message}` }],
         };
       }
-      if (gateData.status === "approved") {
-        return {
-          content: [{
-            type: "text",
-            text: JSON.stringify({
-              approved: true,
-              message: `Gate '${gate}' approved at ${gateData.approved_at}. Proceed.`,
-            }),
-          }],
-        };
-      }
-      if (gateData.status === "pending") {
-        return {
-          isError: true,
-          content: [{ type: "text", text: `🚫 GATE BLOCKED: '${gate}' is awaiting human approval. The human must approve this gate via chat (by running /squad:approve ${gate}) or by using the pipeline_approve tool. DO NOT PROCEED.` }],
-        };
-      }
-      // status === "locked"
-      return {
-        isError: true,
-        content: [{ type: "text", text: `🚫 GATE BLOCKED: '${gate}' has not been reached yet in the pipeline. Run phases in order and use request_approval to advance gates.` }],
-      };
     }
 
     if (name === "pipeline_approve") {
+      if (STRICT_HUMAN_GATES) {
+        return {
+          isError: true,
+          content: [{
+            type: "text",
+            text: `🚫 STRICT GATE MODE: 'pipeline_approve' is disabled over MCP to prevent LLM self-approval. A human must run: tech-agents approve ${args?.gate || "<gate>"}`,
+          }],
+        };
+      }
       const { gate, cwd } = args;
-      const { statePath } = await resolveStateFilePath(cwd);
-      if (!(await fs.pathExists(statePath))) {
+      try {
+        const res = await approveGate({ gate, cwd });
+        if (res.alreadyApproved) {
+          return {
+            content: [{
+              type: "text",
+              text: `Gate '${gate}' is already approved (approved at ${res.approved_at}).`,
+            }],
+          };
+        }
+        return {
+          content: [{
+            type: "text",
+            text: `✅ Gate '${gate}' approved at ${res.approved_at}. The pipeline is now unblocked. The agent may proceed to the next phase.`,
+          }],
+        };
+      } catch (err) {
         return {
           isError: true,
-          content: [{
-            type: "text",
-            text: "No active pipeline session found. Start a pipeline first with pipeline_start.",
-          }],
+          content: [{ type: "text", text: err.message }],
         };
       }
-      const state = await fs.readJson(statePath);
-      if (!state.gates || !state.gates[gate]) {
-        const available = Object.keys(state.gates || {});
-        return {
-          isError: true,
-          content: [{
-            type: "text",
-            text: `Gate '${gate}' does not exist in the active pipeline session. Available gates: ${available.join(", ") || "none"}`,
-          }],
-        };
-      }
-      const gateData = state.gates[gate];
-      if (gateData.status === "approved") {
-        return {
-          content: [{
-            type: "text",
-            text: `Gate '${gate}' is already approved (approved at ${gateData.approved_at}).`,
-          }],
-        };
-      }
-      if (gateData.status === "locked") {
-        return {
-          isError: true,
-          content: [{
-            type: "text",
-            text: `🚫 Gate '${gate}' is currently locked. The pipeline has not reached this gate yet. Phases must run in order and use request_approval to advance gates.`,
-          }],
-        };
-      }
-      // status is pending
-      state.gates[gate].status = "approved";
-      state.gates[gate].approved_at = new Date().toISOString();
-      await fs.writeJson(statePath, state, { spaces: 2 });
-      return {
-        content: [{
-          type: "text",
-          text: `✅ Gate '${gate}' approved at ${state.gates[gate].approved_at}. The pipeline is now unblocked. The agent may proceed to the next phase.`,
-        }],
-      };
     }
 
     if (name === "playbook_list") {
@@ -620,7 +385,9 @@ RULES:
             `Goal: ${goal}`,
             `Feature Slug: ${result.feature}`,
             `Total steps: ${result.total_steps}`,
-            `Active step: 1/${result.total_steps} (${result.active_step?.id || "none"}) - ${result.active_step?.name || ""}`,
+            result.active_step
+              ? `Active step: ${result.step_index + 1}/${result.total_steps} (${result.active_step.id}) - ${result.active_step.name}`
+              : `Active step: none (all steps skipped / completed)`,
             `State file: ${result.statePath}`,
             ``,
             `Call 'playbook_step' to inspect active instructions, lens, and tools.`,

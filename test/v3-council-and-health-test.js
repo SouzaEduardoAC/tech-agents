@@ -114,6 +114,7 @@ async function runTests() {
     // Run hard checks
     const checkRes = await runActiveStepChecks(tempDir);
     assert.strictEqual(checkRes.pass, true);
+    assert.strictEqual(checkRes.hard_checks.allResults.length, 2);
     console.log("✅ codebase_health_audit hard checks passed (test & lint auto-detected)");
 
     // Advance static_analysis -> security_compliance

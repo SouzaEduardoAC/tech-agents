@@ -3,6 +3,7 @@ import fs from "fs-extra";
 import path from "path";
 import { fileURLToPath } from "url";
 import yaml from "yaml";
+import { getToolbox } from "../engine/toolboxes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -42,8 +43,10 @@ async function runTests() {
       assert.ok(step.name, `Step ${step.id} in ${pbFile} missing name`);
       assert.ok(step.lens, `Step ${step.id} in ${pbFile} missing lens`);
 
-      const lensPath = path.join(ROOT, step.lens);
-      assert.ok(await fs.pathExists(lensPath), `Step ${step.id} references non-existent lens: ${step.lens}`);
+      if (step.lens !== "auto") {
+        const lensPath = path.join(ROOT, step.lens);
+        assert.ok(await fs.pathExists(lensPath), `Step ${step.id} references non-existent lens: ${step.lens}`);
+      }
 
       if (step.standards) {
         for (const std of step.standards) {
@@ -56,6 +59,12 @@ async function runTests() {
         for (const sc of step.soft_checks) {
           const scPath = path.join(ROOT, sc);
           assert.ok(await fs.pathExists(scPath), `Step ${step.id} references non-existent schema: ${sc}`);
+        }
+      }
+
+      if (step.toolbox) {
+        for (const tbId of step.toolbox) {
+          assert.ok(getToolbox(tbId), `Step ${step.id} in ${pbFile} references unknown toolbox: ${tbId}`);
         }
       }
     }

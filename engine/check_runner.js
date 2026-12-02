@@ -106,44 +106,191 @@ export async function detectProjectChecks(projectRoot) {
     checks.push({ type: "test", cmd: "./gradlew test" });
   }
 
+  // 7. .NET (*.sln, *.csproj)
+  const rootEntries = await fs.readdir(root).catch(() => []);
+  if (rootEntries.some((name) => name.endsWith(".sln") || name.endsWith(".csproj"))) {
+    checks.push({ type: "test", cmd: "dotnet test" });
+  }
+
   return checks;
+}
+
+/**
+ * Resolves a single hard-check definition into an array of shell commands to run,
+ * or returns an immediate failure object for unrecognized/missing directives.
+ */
+async function resolveCheckCommands(checkDef, projectRoot, getDetected) {
+  if (!checkDef) {
+    return { cmds: [] };
+  }
+
+  // Case A: String shorthand ("detect:test", "detect:lint", "detect:typecheck", "git:clean")
+  if (typeof checkDef === "string") {
+    const directive = checkDef.trim();
+    if (directive === "detect:test") {
+      const detected = await getDetected();
+      const found = detected.find((d) => d.type === "test");
+      if (found) {
+        return { cmds: [found.cmd] };
+      }
+      if (process.platform !== "win32") {
+        const standardTestPath = path.join(AGENTS_ROOT, "checks", "hard", "standard_test.sh");
+        if (await fs.pathExists(standardTestPath)) {
+          return { cmds: [`bash "${standardTestPath}" "${projectRoot}"`] };
+        }
+      }
+      return { cmds: [] };
+    }
+
+    if (directive === "detect:lint") {
+      const detected = await getDetected();
+      const found = detected.find((d) => d.type === "lint");
+      if (found) {
+        return { cmds: [found.cmd] };
+      }
+      if (process.platform !== "win32") {
+        const standardLintPath = path.join(AGENTS_ROOT, "checks", "hard", "standard_lint.sh");
+        if (await fs.pathExists(standardLintPath)) {
+          return { cmds: [`bash "${standardLintPath}" "${projectRoot}"`] };
+        }
+      }
+      return { cmds: [] };
+    }
+
+    if (directive === "detect:typecheck") {
+      const detected = await getDetected();
+      const found = detected.find((d) => d.type === "typecheck");
+      return { cmds: found ? [found.cmd] : [] };
+    }
+
+    if (directive === "git:clean") {
+      if (process.platform === "win32") {
+        return {
+          customCheck: async (timeout) => {
+            const res = await executeCommand('git status --porcelain -- ":!.squad-state-*.json"', {
+              cwd: projectRoot,
+              timeout,
+            });
+            if (!res.pass) return res;
+            const dirty = res.stdout.trim();
+            if (dirty) {
+              return {
+                ...res,
+                pass: false,
+                exitCode: 1,
+                stderr: `❌ Git working directory is dirty:\n${dirty}`,
+              };
+            }
+            return res;
+          },
+        };
+      }
+      const gitCleanPath = path.join(AGENTS_ROOT, "checks", "hard", "git_clean.sh");
+      return { cmds: [`bash "${gitCleanPath}" "${projectRoot}"`] };
+    }
+
+    return {
+      error: {
+        pass: false,
+        failedCommand: checkDef,
+        errorMessage: `❌ HARD CHECK FAILED: Unknown check directive '${checkDef}'.`,
+      },
+    };
+  }
+
+  // Case B: Object { cmd: "..." }
+  if (checkDef.cmd) {
+    return { cmds: [checkDef.cmd] };
+  }
+
+  // Case C: Object { script: "checks/hard/..." }
+  if (checkDef.script) {
+    const resolvedScript = path.isAbsolute(checkDef.script)
+      ? checkDef.script
+      : path.join(AGENTS_ROOT, checkDef.script);
+    if (!(await fs.pathExists(resolvedScript))) {
+      return {
+        error: {
+          pass: false,
+          failedCommand: checkDef.script,
+          errorMessage: `❌ HARD CHECK FAILED: Check script not found '${checkDef.script}'.`,
+        },
+      };
+    }
+    return { cmds: [`bash "${resolvedScript}" "${projectRoot}"`] };
+  }
+
+  // Case D: Object { auto_detect: true, types?: string[], fallback?: string }
+  if (checkDef.auto_detect) {
+    const detected = await getDetected();
+    const matched = Array.isArray(checkDef.types)
+      ? detected.filter((d) => checkDef.types.includes(d.type))
+      : detected;
+
+    if (matched.length > 0) {
+      return { cmds: matched.map((d) => d.cmd) };
+    }
+    if (checkDef.fallback) {
+      return { cmds: [checkDef.fallback] };
+    }
+    return { cmds: [] };
+  }
+
+  return { cmds: [] };
 }
 
 /**
  * Runs a list of hard checks defined in a playbook step.
  */
 export async function runHardChecks(stepHardChecks = [], options = {}) {
-  const { cwd = process.cwd(), projectRoot = process.cwd(), timeout = 60000 } = options;
+  const { projectRoot = process.cwd(), cwd, timeout = 60000 } = options;
+  const effectiveCwd = cwd || projectRoot;
   const results = [];
+  let cachedDetected = null;
+  const getDetected = async () => {
+    if (!cachedDetected) {
+      cachedDetected = await detectProjectChecks(projectRoot);
+    }
+    return cachedDetected;
+  };
 
   for (const checkDef of stepHardChecks) {
-    let cmdToRun = null;
-
-    if (checkDef.cmd) {
-      cmdToRun = checkDef.cmd;
-    } else if (checkDef.auto_detect) {
-      const detected = await detectProjectChecks(projectRoot);
-      const testCheck = detected.find((d) => d.type === "test");
-      if (testCheck) {
-        cmdToRun = testCheck.cmd;
-      } else if (checkDef.fallback) {
-        cmdToRun = checkDef.fallback;
-      }
+    const resolved = await resolveCheckCommands(checkDef, projectRoot, getDetected);
+    if (resolved.error) {
+      return {
+        ...resolved.error,
+        allResults: results,
+      };
     }
 
-    if (!cmdToRun) continue;
+    if (resolved.customCheck) {
+      const res = await resolved.customCheck(timeout);
+      results.push(res);
+      if (!res.pass) {
+        return {
+          pass: false,
+          failedCommand: res.cmd,
+          failingResult: res,
+          allResults: results,
+          errorMessage: formatCheckFailure(res),
+        };
+      }
+      continue;
+    }
 
-    const res = await executeCommand(cmdToRun, { cwd, timeout });
-    results.push(res);
+    for (const cmdToRun of resolved.cmds) {
+      const res = await executeCommand(cmdToRun, { cwd: effectiveCwd, timeout });
+      results.push(res);
 
-    if (!res.pass) {
-      return {
-        pass: false,
-        failedCommand: cmdToRun,
-        failingResult: res,
-        allResults: results,
-        errorMessage: formatCheckFailure(res),
-      };
+      if (!res.pass) {
+        return {
+          pass: false,
+          failedCommand: cmdToRun,
+          failingResult: res,
+          allResults: results,
+          errorMessage: formatCheckFailure(res),
+        };
+      }
     }
   }
 
@@ -167,57 +314,88 @@ export function formatCheckFailure(res) {
 }
 
 /**
- * Lightweight JSON schema validator for soft checks.
- * Validates required properties, types, and enums.
+ * Recursively validates a value against a JSON schema node, collecting human-readable errors.
  */
-export function validateSchema(data, schema) {
+function validateValue(val, propSchema, pathLabel, errors) {
+  if (!propSchema || typeof propSchema !== "object") return;
+
+  const label = pathLabel || "(root)";
+
+  if (propSchema.type) {
+    if (propSchema.type === "array" && !Array.isArray(val)) {
+      errors.push(`Field '${label}' must be an array`);
+    } else if (propSchema.type === "string" && typeof val !== "string") {
+      errors.push(`Field '${label}' must be a string`);
+    } else if (propSchema.type === "number" && (typeof val !== "number" || Number.isNaN(val))) {
+      errors.push(`Field '${label}' must be a number`);
+    } else if (propSchema.type === "boolean" && typeof val !== "boolean") {
+      errors.push(`Field '${label}' must be a boolean`);
+    } else if (propSchema.type === "object" && (typeof val !== "object" || val === null || Array.isArray(val))) {
+      errors.push(`Field '${label}' must be an object`);
+    }
+  }
+
+  if (Array.isArray(propSchema.enum) && !propSchema.enum.includes(val)) {
+    errors.push(`Field '${label}' has invalid value '${val}'. Expected one of: ${propSchema.enum.join(", ")}`);
+  }
+
+  if (propSchema.minLength !== undefined && typeof val === "string" && val.length < propSchema.minLength) {
+    errors.push(`Field '${label}' length (${val.length}) is less than minLength (${propSchema.minLength})`);
+  }
+
+  if (typeof val === "number" && !Number.isNaN(val)) {
+    if (propSchema.minimum !== undefined && val < propSchema.minimum) {
+      errors.push(`Field '${label}' (${val}) is less than minimum (${propSchema.minimum})`);
+    }
+    if (propSchema.maximum !== undefined && val > propSchema.maximum) {
+      errors.push(`Field '${label}' (${val}) exceeds maximum (${propSchema.maximum})`);
+    }
+  }
+
+  if (propSchema.minItems !== undefined && Array.isArray(val) && val.length < propSchema.minItems) {
+    errors.push(`Field '${label}' items count (${val.length}) is less than minItems (${propSchema.minItems})`);
+  }
+
+  const isPlainObject = typeof val === "object" && val !== null && !Array.isArray(val);
+  if (isPlainObject && (propSchema.type === "object" || propSchema.properties || propSchema.required)) {
+    if (Array.isArray(propSchema.required)) {
+      for (const req of propSchema.required) {
+        if (val[req] === undefined || val[req] === null) {
+          const childPath = pathLabel ? `${pathLabel}.${req}` : req;
+          errors.push(`Missing required field: '${childPath}'`);
+        }
+      }
+    }
+
+    if (propSchema.properties) {
+      for (const [key, childSchema] of Object.entries(propSchema.properties)) {
+        if (val[key] !== undefined && val[key] !== null) {
+          const childPath = pathLabel ? `${pathLabel}.${key}` : key;
+          validateValue(val[key], childSchema, childPath, errors);
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(val) && propSchema.items) {
+    for (let i = 0; i < val.length; i++) {
+      validateValue(val[i], propSchema.items, `${label}[${i}]`, errors);
+    }
+  }
+}
+
+/**
+ * Recursive JSON schema validator for soft checks.
+ * Validates required properties, types, enums, string/array bounds, numeric ranges, and nested objects/items.
+ */
+export function validateSchema(data, schema, fieldPath = "") {
   const errors = [];
 
-  if (typeof data !== "object" || data === null) {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return { valid: false, errors: ["Data root must be an object"] };
   }
 
-  if (schema.required && Array.isArray(schema.required)) {
-    for (const req of schema.required) {
-      if (data[req] === undefined || data[req] === null) {
-        errors.push(`Missing required field: '${req}'`);
-      }
-    }
-  }
-
-  if (schema.properties) {
-    for (const [key, propSchema] of Object.entries(schema.properties)) {
-      if (data[key] !== undefined && data[key] !== null) {
-        const val = data[key];
-
-        if (propSchema.type) {
-          if (propSchema.type === "array" && !Array.isArray(val)) {
-            errors.push(`Field '${key}' must be an array`);
-          } else if (propSchema.type === "string" && typeof val !== "string") {
-            errors.push(`Field '${key}' must be a string`);
-          } else if (propSchema.type === "number" && typeof val !== "number") {
-            errors.push(`Field '${key}' must be a number`);
-          } else if (propSchema.type === "boolean" && typeof val !== "boolean") {
-            errors.push(`Field '${key}' must be a boolean`);
-          } else if (propSchema.type === "object" && (typeof val !== "object" || Array.isArray(val))) {
-            errors.push(`Field '${key}' must be an object`);
-          }
-        }
-
-        if (propSchema.enum && !propSchema.enum.includes(val)) {
-          errors.push(`Field '${key}' has invalid value '${val}'. Expected one of: ${propSchema.enum.join(", ")}`);
-        }
-
-        if (propSchema.minLength && typeof val === "string" && val.length < propSchema.minLength) {
-          errors.push(`Field '${key}' length (${val.length}) is less than minLength (${propSchema.minLength})`);
-        }
-
-        if (propSchema.minItems && Array.isArray(val) && val.length < propSchema.minItems) {
-          errors.push(`Field '${key}' items count (${val.length}) is less than minItems (${propSchema.minItems})`);
-        }
-      }
-    }
-  }
+  validateValue(data, schema, fieldPath, errors);
 
   return {
     valid: errors.length === 0,

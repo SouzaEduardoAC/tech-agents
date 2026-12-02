@@ -30,13 +30,19 @@ async function runTests() {
   // 2. Test startPlaybook in isolated temp dir
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "playbook-runner-test-"));
   try {
-    // Add mock package.json so auto_detect npm test passes
+    // Initialize git repo with an initial commit so HEAD exists from the start,
+    // then add untracked package.json so auto_detect npm test passes while tree is dirty.
+    const { execSync } = await import("child_process");
+    execSync("git init", { cwd: tempDir, stdio: "ignore" });
+    execSync("git config user.name 'Test'", { cwd: tempDir, stdio: "ignore" });
+    execSync("git config user.email 'test@example.com'", { cwd: tempDir, stdio: "ignore" });
+    await fs.writeFile(path.join(tempDir, "README.md"), "# Mock Project\n");
+    execSync('git add README.md && git commit -m "chore: root"', { cwd: tempDir, stdio: "ignore" });
+
     await fs.writeJson(path.join(tempDir, "package.json"), {
       name: "mock-test-project",
       scripts: { test: "node -e 'process.exit(0)'" },
     });
-    const { execSync } = await import("child_process");
-    execSync("git init", { cwd: tempDir, stdio: "ignore" });
 
     const startRes = await startPlaybook({
       playbookId: "bug_fix",
@@ -92,6 +98,16 @@ async function runTests() {
     assert.strictEqual(adv2.step_index, 2);
     assert.strictEqual(adv2.active_step.id, "commit_and_close");
     console.log("✅ PASS advanceStep progresses after human gate approval");
+
+    // Step 3 (commit_and_close) has hard_checks: [git:clean]. Should reject while package.json is untracked!
+    await assert.rejects(
+      async () => advanceStep(tempDir),
+      /Hard check failed/
+    );
+    console.log("✅ PASS advanceStep blocks commit_and_close while working tree has untracked changes");
+
+    // Commit package.json so working tree is clean (ignoring .squad-state-*.json)
+    execSync('git add package.json && git commit -m "chore: init"', { cwd: tempDir, stdio: "ignore" });
 
     // Step 3 advanceStep completes playbook
     const adv3 = await advanceStep(tempDir);

@@ -14,9 +14,9 @@ This repository is optimized for **Gemini CLI** and **Codex App/CLI**. It expose
 
 ## 🛠 Available V3 Primitives
 The following primitives are dynamically available via `tech-agents serve`:
-- **14 Deterministic Playbooks** (`playbook_list`, `playbook_start`): `feature_dev`, `product_discovery`, `technical_refinement`, `component_scaffold`, `bug_fix`, `council_debate`, `codebase_health_audit`, `deep_research`, `pr_review`, `workflow_dev`, `full_sync`, `consultation`, `business_synthesis`, `compliance_audit`.
-- **11 Cognitive Lenses** (`lens_prompt`, `list_agents`): `squad`, `architect`, `po`, `backend`, `frontend`, `mobile`, `compliance`, `researcher`, `automata`, `decoder`, `quicky`, `council`.
-- **Human Approval Gate Tools**: `pipeline_start`, `request_approval`, `check_gate`, `pipeline_approve`.
+- **14 Deterministic Playbooks** (`playbook_list`, `playbook_start`): `feature_dev`, `product_discovery`, `technical_refinement`, `component_scaffold`, `bug_fix`, `council_debate`, `codebase_health_audit`, `deep_research`, `pr_review`, `workflow_dev`, `full_sync`, `consultation`, `business_synthesis`, `security_audit`.
+- **11 Cognitive Lenses** (`lens_prompt`, `list_agents`): `architect`, `automata`, `backend`, `compliance`, `council`, `frontend`, `mobile`, `po`, `qa`, `quicky`, `researcher`.
+- **Human Approval Gate Tools**: `pipeline_start`, `request_approval`, `check_gate`, `pipeline_approve` (CLI `tech-agents approve <gate>` and `--strict-human-gates` supported).
 
 ## 🤖 Specialized Agents
 - [[Squad Orchestrator]]: Multi-agent pipeline management.
@@ -52,6 +52,7 @@ The following primitives are dynamically available via `tech-agents serve`:
 - DONE: Implement Phase 5 Product Acceptance & Requirement Validation in Squad pipeline and PO agent (`/po:validate`, `/po:squad-validate`, `acceptance_validation.md`, `acceptance` gate). (ref: `po/commands/po/squad-validate.toml`, `squad/commands/squad/run.toml`, `[[TECHNICAL_SPECS]]`)
 - DONE: Implement V3 Hybrid Architecture: Declarative Playbooks, Cognitive Lenses, Scoped Toolboxes, and Deterministic Local Hard/Soft Checks with full MCP integration and E2E verification. (ref: `V3_ARCHITECTURE_SPEC.md`, `engine/`, `playbooks/`, `lenses/`, `checks/`, `[[TECHNICAL_SPECS]]`)
 - DONE: Decommission legacy v2 architecture, centralize domain knowledge in `knowledge/` and `docs/templates/`, retarget engine paths to `knowledge/stacks/`, remove legacy agent folders and `toml` dependency, and introduce stateless `lens_prompt` MCP tool (v3.0.0). (ref: `docs/pages/pure-v3-migration-implementation-plan.md`, `index.js`, `engine/prompt_compiler.js`)
+- DONE: Harden V3 engine (v3.0.0): implement `detect:*` / `git:clean` hard-check resolution (`engine/check_runner.js`, `checks/hard/git_clean.sh`), recursive soft-check `validateSchema` + prompt schema injection, `engine/toolboxes.js` prompt enrichment, `state_manager.js` MCP gate deduplication, dead v2 code/scratch removal (`run_agent_loop`, `readMarkdownDir`, `compileCommonSection`), `tech-agents approve <gate>` + `--strict-human-gates` mode, `lens: auto` (`detectPrimaryLens`), and conditional `when` playbook steps (`evaluateStepCondition`). (ref: `engine/`, `index.js`, `bin/tech-agents.js`, `[[TECHNICAL_SPECS]]`)
 - TODO: Implement automated AST-sync for [[Mobile]] widget trees.
 
 #AMD #GeminiCLI #AgenticFramework #Logseq #PureV3

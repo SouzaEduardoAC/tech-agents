@@ -14,6 +14,7 @@ import {
   compileStepPrompt,
   compileLensPrompt,
 } from "../engine/prompt_compiler.js";
+import { listToolboxes, getToolbox } from "../engine/toolboxes.js";
 
 async function runTests() {
   console.log("Starting V3 Phase 1 Foundation & Engine Tests...\n");
@@ -63,14 +64,15 @@ steps:
       cwd: tempDir,
     });
     assert.strictEqual(reqRes.state.gates.prd.status, "pending");
+    assert.strictEqual(reqRes.state.gates.prd.summary, "Ready for review");
     console.log("✅ PASS requestGateApproval sets gate to pending");
 
-    // check_gate on pending gate must throw
+    // check_gate on pending gate must throw and surface persisted summary
     await assert.rejects(
       async () => checkGateStatus({ gate: "prd", cwd: tempDir }),
-      /GATE PENDING APPROVAL/
+      /GATE PENDING APPROVAL[\s\S]*Ready for review/
     );
-    console.log("✅ PASS checkGateStatus correctly blocks pending gate");
+    console.log("✅ PASS checkGateStatus correctly blocks pending gate and surfaces summary");
 
     // approveGate approves pending gate
     const appRes = await approveGate({ gate: "prd", cwd: tempDir });
@@ -100,7 +102,15 @@ steps:
   assert.ok(stepPrompt.includes("[Playbook: FEATURE_DEV | Step: DISCOVERY - Product Discovery]"));
   assert.ok(stepPrompt.includes("You are an empathetic product strategist"));
   assert.ok(stepPrompt.includes("- `fs_read`"));
+  assert.ok(stepPrompt.includes("Filesystem Reader"));
+  assert.ok(stepPrompt.includes("read-only"));
   console.log("✅ PASS compileStepPrompt produces targeted V3 step prompt");
+
+  // 3b. Test toolboxes registry
+  assert.ok(listToolboxes().length >= 10);
+  assert.strictEqual(getToolbox("context7").readOnly, true);
+  assert.strictEqual(getToolbox("nonexistent"), null);
+  console.log("✅ PASS toolboxes registry verified");
 
   // 4. Test compileLensPrompt fast-path execution
   const lensPrompt = await compileLensPrompt({

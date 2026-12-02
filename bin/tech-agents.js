@@ -2,9 +2,8 @@
 import { Command } from "commander";
 import path from "path";
 import fs from "fs-extra";
-import os from "os";
-import { spawn } from "child_process";
 import { fileURLToPath, pathToFileURL } from "url";
+import { approveGate } from "../engine/state_manager.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -21,12 +20,35 @@ program
 program
   .command("serve")
   .description("Start the MCP server")
-  .action(async () => {
+  .option("--strict-human-gates", "Disable the MCP pipeline_approve tool so gates can only be approved via CLI")
+  .action(async (options) => {
+    if (options.strictHumanGates) {
+      process.env.TECH_AGENTS_STRICT_GATES = "1";
+    }
     const serverPath = path.join(ROOT, "index.js");
     try {
       await import(pathToFileURL(serverPath).href);
     } catch (err) {
       process.stderr.write(`[tech-agents] Failed to start MCP server: ${err.message}\n`);
+      process.exit(1);
+    }
+  });
+
+program
+  .command("approve")
+  .description("Approve a pending human gate in the active playbook/pipeline session")
+  .argument("<gate>", "Gate key to approve (e.g., prd, plan, execution)")
+  .option("--cwd <dir>", "Project working directory", process.cwd())
+  .action(async (gate, options) => {
+    try {
+      const res = await approveGate({ gate, cwd: options.cwd });
+      if (res.alreadyApproved) {
+        console.log(`Gate '${gate}' is already approved (approved at ${res.approved_at}).`);
+      } else {
+        console.log(`✅ Gate '${gate}' approved at ${res.approved_at}.`);
+      }
+    } catch (err) {
+      console.error(`Error: ${err.message}`);
       process.exit(1);
     }
   });

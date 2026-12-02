@@ -81,10 +81,31 @@ steps:
     soft_checks:
       - checks/schemas/audit_schema.json
     gate: compliance
+    when:
+      keywords:
+        - auth
+        - oauth
+        - sso
+        - login
+        - jwt
+        - token
+        - security
+        - compliance
+        - gdpr
+        - hipaa
+        - lgpd
+        - soc2
+        - pii
+        - payment
+        - billing
+        - encrypt
+        - secret
+        - rbac
+        - permission
 
   - id: implementation
     name: Code Implementation & Verification (Developer)
-    lens: lenses/backend.md
+    lens: auto
     toolbox:
       - fs_read
       - fs_write
@@ -128,5 +149,5 @@ steps:
     standards:
       - knowledge/git_standard.md
     hard_checks:
-      - cmd: git status --porcelain
+      - git:clean
     gate: null

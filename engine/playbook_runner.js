@@ -9,7 +9,7 @@ import {
   getState,
   saveState,
 } from "./state_manager.js";
-import { compileStepPrompt, interpolateVariables } from "./prompt_compiler.js";
+import { compileStepPrompt, interpolateVariables, detectPrimaryLens } from "./prompt_compiler.js";
 import { runHardChecks, runSoftChecks } from "./check_runner.js";
 
 const AGENTS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -73,6 +73,67 @@ export async function loadPlaybook(playbookId) {
 }
 
 /**
+ * Evaluates a step's declarative `when` condition against goal, feature, and workspace files.
+ * Multiple condition keys act as a logical OR (any matching trigger activates the step).
+ */
+export async function evaluateStepCondition(step, { goal = "", feature = "", projectRoot = process.cwd() } = {}) {
+  if (!step || !step.when) {
+    return { shouldRun: true, reason: null };
+  }
+
+  const haystack = `${goal} ${feature}`.toLowerCase();
+  const { keywords, file_exists: fileExists } = step.when;
+
+  if (Array.isArray(keywords)) {
+    for (const kw of keywords) {
+      if (typeof kw === "string" && kw.length > 0 && haystack.includes(kw.toLowerCase())) {
+        return { shouldRun: true, reason: "Condition matched" };
+      }
+    }
+  }
+
+  if (Array.isArray(fileExists)) {
+    for (const relPath of fileExists) {
+      if (typeof relPath === "string" && relPath.length > 0 && (await fs.pathExists(path.join(projectRoot, relPath)))) {
+        return { shouldRun: true, reason: "Condition matched" };
+      }
+    }
+  }
+
+  return { shouldRun: false, reason: "Step 'when' condition not met" };
+}
+
+/**
+ * Advances `state.step_index` past any consecutive steps whose `when` condition is not met,
+ * recording skipped history entries and marking associated gates as skipped.
+ */
+async function advancePastSkippedSteps(playbook, state, projectRoot) {
+  const steps = Array.isArray(playbook.steps) ? playbook.steps : [];
+  while (state.step_index < steps.length) {
+    const candidate = steps[state.step_index];
+    const evalRes = await evaluateStepCondition(candidate, {
+      goal: state.goal,
+      feature: state.feature,
+      projectRoot,
+    });
+    if (evalRes.shouldRun) break;
+
+    state.history.push({
+      step_id: candidate.id,
+      step_name: candidate.name,
+      skipped: true,
+      reason: evalRes.reason,
+      completed_at: new Date().toISOString(),
+      gate: candidate.gate || null,
+    });
+    if (candidate.gate && state.gates?.[candidate.gate]) {
+      state.gates[candidate.gate].status = "skipped";
+    }
+    state.step_index++;
+  }
+}
+
+/**
  * Starts a new playbook session.
  */
 export async function startPlaybook({ playbookId, goal, cwd, feature }) {
@@ -99,9 +160,10 @@ export async function startPlaybook({ playbookId, goal, cwd, feature }) {
   state.history = [];
   state.last_check_result = null;
 
+  await advancePastSkippedSteps(playbook, state, projectRoot);
   await saveState(state, cwd);
 
-  const initialStep = playbook.steps && playbook.steps[0] ? playbook.steps[0] : null;
+  const initialStep = playbook.steps && playbook.steps[state.step_index] ? playbook.steps[state.step_index] : null;
 
   return {
     session_id,
@@ -110,7 +172,7 @@ export async function startPlaybook({ playbookId, goal, cwd, feature }) {
     feature: featureSlug,
     statePath,
     projectRoot,
-    step_index: 0,
+    step_index: state.step_index,
     total_steps: state.total_steps,
     active_step: initialStep,
   };
@@ -148,11 +210,16 @@ export async function getActiveStep(cwd) {
   const outputArtifact = step.output_artifact ? interpolateVariables(step.output_artifact, vars) : null;
 
   // Resolve lens content
+  let effectiveLens = step.lens;
+  if (effectiveLens === "auto") {
+    effectiveLens = await detectPrimaryLens(state.goal, cwd || projectRoot);
+  }
+
   let lensContent = "";
   let lensName = "";
-  if (step.lens) {
-    lensName = path.basename(step.lens, ".md");
-    let lensPath = path.isAbsolute(step.lens) ? step.lens : path.join(AGENTS_ROOT, step.lens);
+  if (effectiveLens) {
+    lensName = path.basename(effectiveLens, ".md");
+    let lensPath = path.isAbsolute(effectiveLens) ? effectiveLens : path.join(AGENTS_ROOT, effectiveLens);
     if (await fs.pathExists(lensPath)) {
       lensContent = await fs.readFile(lensPath, "utf-8");
     }
@@ -173,11 +240,13 @@ export async function getActiveStep(cwd) {
     gate: step.gate || null,
     standards: step.standards || [],
     toolbox: step.toolbox || [],
+    softChecks: step.soft_checks || [],
     customCwd: cwd,
   });
 
   const resolvedStep = {
     ...step,
+    lens: effectiveLens,
     input_artifacts: inputArtifacts,
     output_artifact: outputArtifact,
   };
@@ -320,6 +389,7 @@ export async function advanceStep(cwd) {
   });
 
   state.step_index++;
+  await advancePastSkippedSteps(playbook, state, projectRoot);
   state.last_check_result = null;
   await saveState(state, cwd);
 
