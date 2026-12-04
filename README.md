@@ -134,6 +134,7 @@ git pull && npm install
    * `pr_review`: Diff-based static code review and automated SonarQube evaluation (2 steps).
    * `consultation`: Conversational, non-coding architecture debate and tension synthesis (1 step).
    * `full_sync`: Exhaustive Logseq graph and documentation synchronization (2 steps).
+   * `anchor_sync`: Audit and reconcile present AI instruction files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.cursorrules`, `copilot-instructions.md`) against codebase reality while safeguarding active migrations (2 steps).
 
 2. **Cognitive Lenses (`lenses/*.md`)**:
    Hyper-concise professional stances ($\le 4$ sentences, $\le 80$ words) replacing verbose persona roleplay and eliminating up to 70% of LLM prompt bloat while sharpening domain focus. Implementation steps can set `lens: auto` (`detectPrimaryLens`) to resolve `lenses/mobile.md`, `lenses/frontend.md`, or `lenses/backend.md` from workspace files and goal context.
@@ -201,6 +202,7 @@ User Prompt / Goal Ingestion
 │
 └── 🚀 Full-Cycle & Documentation
     ├── End-to-end SDLC from PRD to production-ready Pull Request?  ──> feature_dev
+    ├── Auditing/syncing outdated AGENTS.md / AI instruction files? ──> anchor_sync
     └── Synchronizing Logseq knowledge graph and documentation?     ──> full_sync
 ```
 

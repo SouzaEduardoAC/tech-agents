@@ -19,6 +19,7 @@ steps:
     standards:
       - knowledge/anti_hallucination.md
       - knowledge/testing_standard.md
+      - knowledge/pattern_alignment.md
     output_artifact: docs/pages/{{args}}-spec.md
 
   - id: implement_and_test

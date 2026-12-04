@@ -1,0 +1,41 @@
+id: anchor_sync
+name: AI Anchor & Project Pattern Reconciliation Pipeline
+category: Documentation
+role: Tech Lead
+when_to_use: Audit present AI instruction files (AGENTS.md, GEMINI.md, CLAUDE.md, .cursorrules, copilot-instructions.md) against codebase reality, confirm whether mismatches are stale docs or an active pattern migration, and update only present AI files
+description: Deterministic and semantic audit reconciling present repository AI instruction files against living manifests, scripts, directory layout, and exemplar patterns while safeguarding intentional migrations.
+default_gates:
+  - anchor_direction
+  - anchor_approval
+
+steps:
+  - id: audit_anchors
+    name: AI File Drift & Pattern Directionality Audit (Architect)
+    description: Inspect ONLY the AI instruction files currently present in the workspace, compare them against living manifests, scripts, and 2-3 recently modified exemplar files, and ask the user at the 'anchor_direction' gate whether discrepancies should be synced from codebase (Code -> Docs) or preserved as an active migration (Docs -> Code).
+    lens: lenses/architect.md
+    toolbox:
+      - fs_read
+      - git
+      - analysis
+      - fs_write
+    standards:
+      - knowledge/anti_hallucination.md
+      - knowledge/pattern_alignment.md
+    output_artifact: docs/pages/{{args}}-anchor-audit.md
+    gate: anchor_direction
+
+  - id: reconcile_anchors
+    name: Present AI File Update & Verification (Architect)
+    description: Apply the user-confirmed reconciliation strictly to the AI instruction files ALREADY PRESENT in the workspace (never create unrequested vendor AI files). Keep instructions concise (<150 lines) with real commands, boundaries, and canonical file pointers.
+    lens: lenses/architect.md
+    toolbox:
+      - fs_read
+      - fs_write
+      - git
+      - verification
+    standards:
+      - knowledge/pattern_alignment.md
+      - knowledge/git_standard.md
+    input_artifacts:
+      - docs/pages/{{args}}-anchor-audit.md
+    gate: anchor_approval

@@ -11,8 +11,8 @@
 		- 5. **Gate 0 (Human Approval)**: Await explicit user approval of the discovery artifact before drafting the plan. Structurally enforced via `request_approval(gate="discovery")` + `check_gate(gate="discovery")`. (ref: `index.js`)
 	- ## Phase 2: Architectural Planning (Mode: PLAN)
 		- 1. **Load Context**: Read `docs/pages/[feature]-discovery.md` to align with approved understanding.
-		- 2. **Contextualize**: Trace specific logic/dependencies based on the discovery.
-		- 3. **Draft Plan**: Create a detailed Implementation Plan and write to `docs/pages/[feature]-plan.md` (which MUST start with `type:: [[Plan]]`, `status:: [[ACTIVE]]`, and `project:: [[tech-agents]]` Logseq properties).
+		- 2. **Contextualize & Audit AI Anchors**: Trace logic/dependencies, sample 2-3 living sibling exemplars, and audit present AI instruction files via `engine/anchor_auditor.js` (`LIKELY_STALE_DOC` vs. `LIKELY_ACTIVE_MIGRATION`).
+		- 3. **Draft Plan**: Create a detailed Implementation Plan including mandatory `ai_anchor_alignment` (`checks/schemas/adr_schema.json`) and write to `docs/pages/[feature]-plan.md` (which MUST start with `type:: [[Plan]]`, `status:: [[ACTIVE]]`, and `project:: [[tech-agents]]` Logseq properties).
 		- 4. **Gate 1 (Human Approval)**: Await explicit user approval of the plan before proceeding to implementation. Structurally enforced via `request_approval(gate="plan")` + `check_gate(gate="plan")`. (ref: `index.js`)
 	- ## Phase 3: Implementation (Mode: IMPLEMENT)
 		- 1. **Load Contract**: Read `docs/pages/[feature]-plan.md`.

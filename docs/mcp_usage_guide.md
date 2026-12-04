@@ -43,10 +43,11 @@ User Prompt / Goal Ingestion
 │
 └── 🚀 Full-Cycle & Documentation
     ├── End-to-end SDLC from PRD to production-ready Pull Request?  ──> playbook: "feature_dev"
+    ├── Auditing/syncing outdated AGENTS.md / AI instruction files? ──> playbook: "anchor_sync"
     └── Synchronizing Logseq knowledge graph and documentation?     ──> playbook: "full_sync"
 ```
 
-### B. Playbook Reference Catalog (14 Playbooks)
+### B. Playbook Reference Catalog (15 Playbooks)
 
 | Playbook ID | Category | Target Role | When to Use | Steps | Gates |
 |---|---|---|---|---|---|
@@ -64,6 +65,7 @@ User Prompt / Goal Ingestion
 | `workflow_dev` | Automation | Automation Architect| Design and implement event-driven integration workflows (n8n, webhooks, asynchronous DAGs) with idempotency and retry resilience | 3 | `discovery`, `execution` |
 | `consultation` | Advisory | Advisor | Non-coding open-ended architectural consultation, technology advice, or exploring technical trade-offs | 1 | None |
 | `full_sync` | Documentation| Technical Writer | Synchronize all repository documentation, Logseq knowledge graph pages, symbol registry, and cognitive anchors | 2 | `sync_approval` |
+| `anchor_sync` | Documentation| Tech Lead | Audit and reconcile present AI instruction files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.cursorrules`, `copilot-instructions.md`) against living codebase patterns while safeguarding active migrations | 2 | `anchor_direction`, `anchor_approval` |
 
 ---
 
@@ -85,7 +87,7 @@ User Prompt / Goal Ingestion
 
 ### `playbook_list`
 *Parameters:* None  
-*Returns:* JSON array of all 14 playbooks with `id`, `name`, `category`, `role`, `when_to_use`, `description`, `stepCount`, and `gates`.  
+*Returns:* JSON array of all 15 playbooks with `id`, `name`, `category`, `role`, `when_to_use`, `description`, `stepCount`, and `gates`.  
 *When to use:* Call this **FIRST** if you need to discover available playbooks dynamically.
 
 ### `playbook_start`

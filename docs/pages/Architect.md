@@ -18,6 +18,7 @@
 			- (ref: `architect/commands/architect/create.toml`)
 	- ## Architectural Protocols
 		- **Boundary Audit**: Identifies if "Infrastructure" leaks into the "Domain."
+		- **Two-Way AI Anchor & Pattern Alignment**: During V3 planning steps (`analysis`, `architecture`, `codebase_feasibility`, `implementation_plan`, `spec`, `audit_anchors`), inspects living exemplar files alongside deterministic `engine/anchor_auditor.js` diagnostics to detect stale AI files (`Code → Docs`) vs. active pattern migrations (`Docs → Code`), updating strictly present AI files and recording `ai_anchor_alignment` in ADRs (`checks/schemas/adr_schema.json`, `knowledge/pattern_alignment.md`, `playbooks/anchor_sync.yaml`).
 		- **Recursive Logic Mapping**: Mandatory Mermaid diagrams for distributed transactions or complex recursive logic (e.g., Probe Resolution).
 		- **Stability Checklist**: Exponential backoff verification, bulkhead isolation, and circuit breaker status.
 	- ## Guardrails

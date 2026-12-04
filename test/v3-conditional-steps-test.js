@@ -67,6 +67,12 @@ describe("V3 Conditional Step Execution (when)", () => {
           negative: ["Requires auditing hardcoded hex colors"],
         },
         rollback_strategy: "Remove data-theme attribute toggle and fall back to default light palette.",
+        ai_anchor_alignment: {
+          status: "NO_AI_FILES",
+          files_checked: [],
+          discrepancies: [],
+          resolution: "No AI files present; conventions sampled directly from workspace.",
+        },
       };
       await fs.writeFile(
         path.join(tempDir, "docs", "pages", "dark-mode-architecture.md"),

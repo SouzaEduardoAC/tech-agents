@@ -82,6 +82,7 @@ async function runTests() {
     "bottlenecks.md",
     "dependencies.md",
     "patterns.md",
+    "pattern_alignment.md",
     "roi_logic.md",
     "n8n_core.md",
     "prioritization_framework.md",

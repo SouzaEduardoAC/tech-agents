@@ -146,6 +146,12 @@ async function runTests() {
         negative: ["Additional token verification latency"],
       },
       rollback_strategy: "Revert to local username/password authentication middleware flag.",
+      ai_anchor_alignment: {
+        status: "NO_AI_FILES",
+        files_checked: [],
+        discrepancies: [],
+        resolution: "No AI files present; following detected repository Node.js conventions.",
+      },
     };
     await fs.writeFile(
       path.join(tempDir, "docs", "pages", "auth-sso-implementation-plan.md"),
