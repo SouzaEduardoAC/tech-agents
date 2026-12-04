@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.2.0](https://github.com/SouzaEduardoAC/tech-agents/compare/v3.1.0...v3.2.0) (2026-12-04)
+
+
+### Features
+
+* **engine:** add two-way AI anchor drift auditor and pattern alignment ([5190d1e](https://github.com/SouzaEduardoAC/tech-agents/commit/5190d1e930e6843a6344b22fbd2a2c3dd0fcd8e8))
+* **engine:** add two-way AI anchor drift auditor and pattern alignment ([f37e590](https://github.com/SouzaEduardoAC/tech-agents/commit/f37e590a8c74d5fb33d0e2307a42c89cc580db84))
+
 ## [3.1.0](https://github.com/SouzaEduardoAC/tech-agents/compare/v3.0.0...v3.1.0) (2026-12-02)
 
 
