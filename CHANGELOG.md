@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.3.0](https://github.com/SouzaEduardoAC/tech-agents/compare/v3.2.0...v3.3.0) (2026-12-04)
+
+
+### Features
+
+* **skills:** add automatic playbook router skill and multi-target CL… ([c2f4af5](https://github.com/SouzaEduardoAC/tech-agents/commit/c2f4af527570919b94b0bf8681a4522304ff417a))
+* **skills:** add automatic playbook router skill and multi-target CLI installer ([3f383f7](https://github.com/SouzaEduardoAC/tech-agents/commit/3f383f7bc3317bb97aff21406d13ac37f09ce23b))
+
 ## [3.2.0](https://github.com/SouzaEduardoAC/tech-agents/compare/v3.1.0...v3.2.0) (2026-12-04)
 
 
