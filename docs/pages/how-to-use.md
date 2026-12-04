@@ -14,8 +14,9 @@
 		- `playbook_run_checks`: Runs auto-detected test runners and linters locally.
 		- `playbook_advance`: Validates passed checks and approved gates, advancing the state machine.
 		- `playbook_status`: Returns active step, gate states, and completed history.
-	- ### 2. Natural Language Prompting
-		- Prompt the assistant directly with role and goal:
+	- ### 2. Natural Language Prompting & Automatic Router Skill
+		- Install the automatic router skill (`npx -y github:SouzaEduardoAC/tech-agents install-skill --global` or `--workspace`) so Codex, AntiGravity (AGY), Claude Code, Cursor, and Windsurf automatically classify requests into Tier 0 (`lens_prompt`/direct), Tier 1 (auto-start across 13 focused playbooks), or Tier 2 (confirm-first for `feature_dev` and `council_debate`).
+		- Or prompt the assistant directly with role and goal:
 			- *"Run the `product_discovery` playbook for 'SSO login with Okta'"*
 			- *"Run the `technical_refinement` playbook on this Azure Boards backlog card"*
 			- *"Run `bug_fix` on the token expiration timeout issue"*
@@ -28,21 +29,23 @@
 	  │   └── Translate tech specs for executives?    ──> business_synthesis
 	  │
 	  ├── 🏛️ Architecture & Refinement Meetings
-	  │   ├── Backlog card refinement with codebase? ──> technical_refinement
-	  │   ├── Symmetrical debate on arch options?    ──> council_debate
-	  │   ├── Technical debt & security audit?       ──> codebase_health_audit
-	  │   └── Deep empirical research & benchmark?   ──> deep_research
+	  │   ├── Backlog card refinement with codebase? ──> [Tier 1] technical_refinement
+	  │   ├── Quick non-coding architecture advice?  ──> [Tier 1] consultation
+	  │   ├── Symmetrical debate on arch options?    ──> [Tier 2] council_debate (Confirm)
+	  │   ├── Technical debt & linter health audit?  ──> [Tier 1] codebase_health_audit
+	  │   ├── Regulatory & threat-model audit?       ──> [Tier 1] security_audit
+	  │   └── Deep empirical research & benchmark?   ──> [Tier 1] deep_research
 	  │
 	  ├── 💻 Development & Engineering
-	  │   ├── Scaffolding an isolated component?     ──> component_scaffold
-	  │   ├── Reproducing and fixing a bug?          ──> bug_fix
-	  │   ├── Reviewing a Pull Request / diff?       ──> pr_review
-	  │   └── Automation workflow (n8n/webhooks)?    ──> workflow_dev
+	  │   ├── Scaffolding an isolated component?     ──> [Tier 1] component_scaffold
+	  │   ├── Reproducing and fixing a bug?          ──> [Tier 1] bug_fix
+	  │   ├── Reviewing a Pull Request / diff?       ──> [Tier 1] pr_review
+	  │   ├── Automation workflow (n8n/webhooks)?    ──> [Tier 1] workflow_dev
+	  │   └── End-to-end SDLC (PRD to PR)?           ──> [Tier 2] feature_dev (Confirm)
 	  │
-	  └── 🚀 Full-Cycle & Documentation
-	      ├── End-to-end SDLC (PRD to PR)?           ──> feature_dev
-	      ├── Audit/sync present AI instruction files?──> anchor_sync
-	      └── Synchronize Logseq graph & docs?       ──> full_sync
+	  └── 🚀 Documentation & AI Context Hygiene
+	      ├── Audit/sync present AI instruction files?──> [Tier 1] anchor_sync
+	      └── Synchronize Logseq graph & docs?       ──> [Tier 1] full_sync
 	  ```
 - ## Sprint Rituals & Triggers
 	- | Ritual | Recommended Playbook | What Happens |

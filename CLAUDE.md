@@ -15,6 +15,10 @@ To prevent LLM self-approval of human gates, run the server with `--strict-human
 ```bash
 mcp add tech-agents -- npx github:SouzaEduardoAC/tech-agents serve --strict-human-gates
 ```
+Install the **Automatic Playbook Router Skill** so Claude Code, Codex, and Antigravity automatically select and drive the right playbook without manual tool prompting:
+```bash
+npx -y github:SouzaEduardoAC/tech-agents install-skill --global
+```
 
 ## 🛠 MCP Tools
 ### Native V3 Playbook Tools
@@ -92,6 +96,7 @@ The project documentation is managed as a knowledge graph in `docs/pages/`.
 - DONE: Decommission legacy v2 architecture, centralize domain knowledge in `knowledge/` and `docs/templates/`, retarget engine paths to `knowledge/stacks/`, remove legacy agent folders and `toml` dependency, and introduce stateless `lens_prompt` MCP tool (v3.0.0). (ref: `docs/pages/pure-v3-migration-implementation-plan.md`, `index.js`, `engine/prompt_compiler.js`)
 - DONE: Harden V3 engine (v3.0.0): implement `detect:*` / `git:clean` hard-check resolution (`engine/check_runner.js`, `checks/hard/git_clean.sh`), recursive soft-check `validateSchema` + prompt schema injection, `engine/toolboxes.js` prompt enrichment, `state_manager.js` MCP gate deduplication, dead v2 code/scratch removal (`run_agent_loop`, `readMarkdownDir`, `compileCommonSection`), `tech-agents approve <gate>` + `--strict-human-gates` mode, `lens: auto` (`detectPrimaryLens`), and conditional `when` playbook steps (`evaluateStepCondition`). (ref: `engine/`, `index.js`, `bin/tech-agents.js`, `[[TECHNICAL_SPECS]]`)
 - DONE: Implement AI Anchor & Project Pattern Alignment (`engine/anchor_auditor.js`, `knowledge/pattern_alignment.md`, `playbooks/anchor_sync.yaml`, `checks/schemas/adr_schema.json`) to deterministically detect stale vs. actively migrating AI files during planning and reconcile only present AI files. (ref: `engine/anchor_auditor.js`, `engine/prompt_compiler.js`, `[[TECHNICAL_SPECS]]`)
+- DONE: Implement Automatic Playbook Router Skill (`skills/tech-agents/SKILL.md`, `.agents/skills/tech-agents/SKILL.md`) and multi-target CLI installer (`tech-agents install-skill`, `engine/skill_installer.js`) for Codex, Antigravity (AGY), Claude Code, Cursor, and Windsurf with tiered autonomy and zero-drift playbook/lens test verification. (ref: `skills/tech-agents/SKILL.md`, `engine/skill_installer.js`, `bin/tech-agents.js`, `[[TECHNICAL_SPECS]]`)
 - TODO: Implement automated AST-sync for [[Mobile]] widget trees.
 
 #AMD #ClaudeCode #AgenticFramework #Logseq #PureV3

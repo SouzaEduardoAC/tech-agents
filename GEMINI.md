@@ -17,6 +17,7 @@ The following primitives are dynamically available via `tech-agents serve`:
 - **15 Deterministic Playbooks** (`playbook_list`, `playbook_start`): `feature_dev`, `product_discovery`, `technical_refinement`, `component_scaffold`, `bug_fix`, `council_debate`, `codebase_health_audit`, `deep_research`, `pr_review`, `workflow_dev`, `full_sync`, `anchor_sync`, `consultation`, `business_synthesis`, `security_audit`.
 - **11 Cognitive Lenses** (`lens_prompt`, `list_agents`): `architect`, `automata`, `backend`, `compliance`, `council`, `frontend`, `mobile`, `po`, `qa`, `quicky`, `researcher`.
 - **Human Approval Gate Tools**: `pipeline_start`, `request_approval`, `check_gate`, `pipeline_approve` (CLI `tech-agents approve <gate>` and `--strict-human-gates` supported).
+- **Automatic Playbook Router Skill**: `skills/tech-agents/SKILL.md` + `tech-agents install-skill` (`--global` / `--workspace` across `codex`, `agy`, `claude`, `cursor`, `windsurf`).
 
 ## 🤖 Specialized Agents
 - [[Squad Orchestrator]]: Multi-agent pipeline management.
@@ -54,6 +55,7 @@ The following primitives are dynamically available via `tech-agents serve`:
 - DONE: Decommission legacy v2 architecture, centralize domain knowledge in `knowledge/` and `docs/templates/`, retarget engine paths to `knowledge/stacks/`, remove legacy agent folders and `toml` dependency, and introduce stateless `lens_prompt` MCP tool (v3.0.0). (ref: `docs/pages/pure-v3-migration-implementation-plan.md`, `index.js`, `engine/prompt_compiler.js`)
 - DONE: Harden V3 engine (v3.0.0): implement `detect:*` / `git:clean` hard-check resolution (`engine/check_runner.js`, `checks/hard/git_clean.sh`), recursive soft-check `validateSchema` + prompt schema injection, `engine/toolboxes.js` prompt enrichment, `state_manager.js` MCP gate deduplication, dead v2 code/scratch removal (`run_agent_loop`, `readMarkdownDir`, `compileCommonSection`), `tech-agents approve <gate>` + `--strict-human-gates` mode, `lens: auto` (`detectPrimaryLens`), and conditional `when` playbook steps (`evaluateStepCondition`). (ref: `engine/`, `index.js`, `bin/tech-agents.js`, `[[TECHNICAL_SPECS]]`)
 - DONE: Implement AI Anchor & Project Pattern Alignment (`engine/anchor_auditor.js`, `knowledge/pattern_alignment.md`, `playbooks/anchor_sync.yaml`, `checks/schemas/adr_schema.json`) to deterministically detect stale vs. actively migrating AI files during planning and reconcile only present AI files. (ref: `engine/anchor_auditor.js`, `engine/prompt_compiler.js`, `[[TECHNICAL_SPECS]]`)
+- DONE: Implement Automatic Playbook Router Skill (`skills/tech-agents/SKILL.md`, `.agents/skills/tech-agents/SKILL.md`) and multi-target CLI installer (`tech-agents install-skill`, `engine/skill_installer.js`) for Codex, Antigravity (AGY), Claude Code, Cursor, and Windsurf with tiered autonomy and zero-drift playbook/lens test verification. (ref: `skills/tech-agents/SKILL.md`, `engine/skill_installer.js`, `bin/tech-agents.js`, `[[TECHNICAL_SPECS]]`)
 - TODO: Implement automated AST-sync for [[Mobile]] widget trees.
 
 #AMD #GeminiCLI #AgenticFramework #Logseq #PureV3
