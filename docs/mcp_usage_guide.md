@@ -1,7 +1,7 @@
 # Skill: MCP Usage Guide — Agent Hub Server (v2026)
 
 ## Purpose
-A foundational reference skill that teaches any LLM how to interact with the Agent Hub MCP server (`@souzaeduardoac/tech-agents`). This guide covers both the **V3 Agentic Engineering Harness** (Declarative Playbooks & Deterministic Checks) and the legacy command catalog, complete with a decision flowchart and role-based matrix for selecting the right playbook.
+A foundational reference skill that teaches any LLM how to interact with the Agent Hub MCP server (`@souzaeduardoac/tech-agents`). This guide covers both the **V3 Agentic Engineering Harness** (Declarative Playbooks & Deterministic Checks) and the decision matrix for selecting the right playbook. For automatic on-demand routing in Codex, Antigravity (AGY), Claude Code, Cursor, and Windsurf, install the canonical router skill (`skills/tech-agents/SKILL.md`) via `npx -y github:SouzaEduardoAC/tech-agents install-skill --global` (or `--workspace`).
 
 ---
 

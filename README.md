@@ -60,12 +60,40 @@ Add this to `~/.gemini/settings.json`:
 }
 ```
 
-### 2. IDE Static Integration (Codex / Cursor)
-If your IDE does not support dynamic MCP servers, you can statically link the agent's core persona file into your workspace (e.g. to `.cursorrules`):
+### 2. Install the Automatic Playbook Router Skill (Recommended)
+By default, MCP servers expose tools passively — the host LLM knows the tools *exist*, but may jump straight into ad-hoc coding unless explicitly told which playbook to run. Installing the **Automatic Playbook Router Skill** (`skills/tech-agents/SKILL.md`) gives **OpenAI Codex**, **AntiGravity (AGY)**, **Claude Code**, **Cursor**, and **Windsurf** built-in SDLC routing intelligence so they automatically know **when** and **how** to call each playbook.
+
 ```bash
-npx github:SouzaEduardoAC/tech-agents link [agent-name] [target-file]
+# 1. Install globally (recommended one-time setup for Codex, AntiGravity, and Claude Code)
+npx -y github:SouzaEduardoAC/tech-agents install-skill --global
+
+# 2. Install into a specific project workspace (adds .agents/skills, .claude/skills, Cursor .mdc, and Windsurf rules)
+npx -y github:SouzaEduardoAC/tech-agents install-skill --workspace
+
+# 3. Target specific environments (codex, agy, claude, cursor, windsurf, or all)
+npx -y github:SouzaEduardoAC/tech-agents install-skill --target codex,agy --global
+npx -y github:SouzaEduardoAC/tech-agents install-skill --target cursor,windsurf --workspace
+
+# 4. Local repo symlink mode or clean uninstallation
+npx -y github:SouzaEduardoAC/tech-agents install-skill --global --symlink
+npx -y github:SouzaEduardoAC/tech-agents install-skill --global --workspace --remove
 ```
-*(Example: `npx github:SouzaEduardoAC/tech-agents link architect .cursorrules`)*
+
+#### Target Installation Matrix
+| Environment | `--global` Destination | `--workspace` Destination | Format |
+|---|---|---|---|
+| **OpenAI Codex** (`codex`) | `~/.codex/skills/tech-agents/SKILL.md` | `.agents/skills/tech-agents/SKILL.md` | Agent Skill (`SKILL.md`) |
+| **AntiGravity / Gemini** (`agy`) | `~/.gemini/config/skills/tech-agents/SKILL.md` | `.agents/skills/tech-agents/SKILL.md` | Agent Skill (`SKILL.md`) |
+| **Claude Code** (`claude`) | `~/.claude/skills/tech-agents/SKILL.md` | `.claude/skills/tech-agents/SKILL.md` | Agent Skill (`SKILL.md`) |
+| **Cursor** (`cursor`) | *(Workspace-scoped)* | `.cursor/rules/tech-agents.mdc` | MDC Rule (`alwaysApply: true`) |
+| **Windsurf** (`windsurf`) | *(Workspace-scoped)* | `.windsurf/rules/tech-agents.md` | Windsurf Rule (`trigger: always_on`) |
+
+### 3. IDE Static Integration (Single-Lens / Legacy Rules)
+If your IDE does not support dynamic MCP servers or Agent Skills, you can statically link an agent's core lens or skill file into your workspace:
+```bash
+npx github:SouzaEduardoAC/tech-agents link [agent-name|skill|mcp] [target-file]
+```
+*(Example: `npx github:SouzaEduardoAC/tech-agents link architect .cursorrules` or `link skill .clauderules`)*
 
 You can also link the complete MCP Usage Guide to configure the client LLM with the proper tools usage protocol:
 ```bash
@@ -160,63 +188,103 @@ git pull && npm install
 
 ---
 
-## 📖 How to Use: Playbook Selection & Workflow Guide
+## 📖 How to Use: Automatic Playbook Routing & Workflow Guide
 
-### Interaction Modes
+### How the Automatic Router Skill Works
 
-You can run `@souzaeduardoac/tech-agents` via two primary interaction models:
+Once both the `tech-agents` MCP server and the Router Skill are installed, you can simply describe your task in natural language — no slash commands or playbook names required:
 
-1. **Deterministic State Machine (Recommended for Agents & MCP Clients)**:
-   Your client (AntiGravity, Gemini CLI, Claude Code, Codex) calls `playbook_start` with the selected playbook ID and goal. The workflow progresses step-by-step through `playbook_step`, automatically runs local tests via `playbook_run_checks`, and advances via `playbook_advance` when hard checks pass and human gates are approved.
-2. **Natural Language Prompting (Conversational)**:
-   Directly prompt the assistant in your chat UI:
-   * *"Run the `product_discovery` playbook for 'SSO login with Okta'"*
-   * *"Run the `technical_refinement` playbook on this Azure Boards backlog card"*
-   * *"Run `bug_fix` on the token expiration timeout issue"*
+1. **Zero-Overhead Progressive Disclosure**:
+   In Codex, AntiGravity, and Claude Code, only the skill's compact YAML frontmatter is kept in context until an SDLC prompt (feature, bug, PRD, refinement, PR review, audit, research, automation, or docs sync) triggers full activation. In Cursor and Windsurf, the installer renders native `alwaysApply` / `always_on` rule headers automatically.
+2. **Active Session Detection (`Step 0`)**:
+   Before starting a new workflow, the LLM checks whether you are resuming or approving a paused gate (e.g., *"looks good, proceed"*) via `playbook_status({ cwd })`, keeping state isolated per repository and git branch in `.squad-state-[branch].json`.
+3. **3-Tier Autonomy Classification (`Step 1`)**:
+   Every prompt is classified into one of three autonomy tiers so small tasks stay fast while complex engineering gets full guardrails:
+   * **Tier 0 — Direct or Stateless Lens (`lens_prompt`)**: Pure codebase questions, git/CLI ops, and 1-line typo edits run directly with zero state ceremony. Small single-file tweaks (< 15 lines) or snippet reviews call `lens_prompt` (e.g., `quicky`, `architect`, `backend`, `frontend`, `mobile`, `po`, `qa`, `compliance`, `researcher`, `automata`, `council`) to inject stack-specific guardrails in a single stateless turn.
+   * **Tier 1 — Auto-Start Playbooks (13 Focused Playbooks)**: Clear single-workflow prompts announce the matched playbook in one sentence and immediately call `playbook_start` + `playbook_step` without asking permission.
+   * **Tier 2 — Confirm-First Heavy Playbooks (`feature_dev`, `council_debate`, or Ambiguous Scope)**: High-ceremony multi-gate pipelines propose the playbook (and lighter alternatives such as `component_scaffold` or `consultation`) in 1–2 sentences and wait for your confirmation before starting — unless you explicitly named the playbook in your prompt.
+4. **Deterministic State-Machine Execution Loop (`Step 3`)**:
+   * Calls `playbook_start({ playbook, goal, cwd })` $\to$ `playbook_step({ cwd })` to load the active Cognitive Lens (`lens: auto` resolves `mobile`/`frontend`/`backend` dynamically), Scoped Toolbox, schema requirements, and AI Anchor drift checks.
+   * Generates required artifacts (embedding schema-compliant JSON/YAML blocks when `soft_checks` apply) and executes local test/linter suites via `playbook_run_checks({ cwd })`.
+   * **Hard Stop at Human Gates**: Whenever a step defines a `gate`, the LLM calls `request_approval`, summarizes what to review, and **ends its turn immediately** (never self-approving). Once you approve in chat (or via `tech-agents approve <gate>` in `--strict-human-gates` mode), it advances via `playbook_advance({ cwd })` until completion.
+
+### Explicit / Manual Interaction Modes
+
+You can also invoke any playbook or MCP tool explicitly at any time:
+* **Conversational Override**: *"Run `feature_dev` for multi-tenant OAuth2 login"*, *"Run `technical_refinement` on this Azure Boards card"*, or *"Run `bug_fix` on the token expiration timeout issue"*.
+* **Direct MCP Tool Driver**: Any MCP client can drive `playbook_list` $\to$ `playbook_start` $\to$ `playbook_step` $\to$ `playbook_run_checks` $\to$ `playbook_advance` programmatically.
 
 ---
 
-### Which Playbook to Call? (The Decision Matrix)
+### Which Playbook Will Be Called? (The Decision Matrix)
 
 #### A. Decision Flowchart
 
-```
+```text
 User Prompt / Goal Ingestion
 │
+├── ⚡ Trivial & Single-Turn Tasks (No State Machine)
+│   ├── Codebase lookup, git/CLI op, or 1-line typo?                ──> [Tier 0] Direct Execution
+│   └── Small single-file tweak (<15 lines) or snippet check?       ──> [Tier 0] lens_prompt ("quicky" / domain lens)
+│
 ├── 📋 Product Management & Requirements (No code)
-│   ├── Interactive interview to write a PRD for Jira/Azure Boards? ──> product_discovery
-│   └── Translate complex tech/API specs for business executives?   ──> business_synthesis
+│   ├── Interactive interview to write a PRD for Jira/Azure Boards? ──> [Tier 1] product_discovery
+│   └── Translate complex tech/API specs for business executives?   ──> [Tier 1] business_synthesis
 │
-├── 🏛️ Architecture & Refinement Meetings
-│   ├── Confronting a backlog card with the codebase for task sizing?──> technical_refinement
-│   ├── Symmetrical debate over competing architecture options?     ──> council_debate
-│   ├── Auditing code quality, test suites, and technical debt?     ──> codebase_health_audit
-│   ├── Deep empirical research into a library or vendor trade-off? ──> deep_research
-│   └── Single-topic architectural consultation or advisory?        ──> consultation
+├── 🏛️ Architecture, Research & Audits
+│   ├── Confronting a backlog card with the codebase for task sizing?──> [Tier 1] technical_refinement
+│   ├── Single-topic architectural consultation or advisory?        ──> [Tier 1] consultation
+│   ├── High-stakes debate over competing architecture options?     ──> [Tier 2] council_debate (Confirm first)
+│   ├── Deep empirical research into a library or vendor trade-off? ──> [Tier 1] deep_research
+│   ├── Auditing code quality, test suites, and technical debt?     ──> [Tier 1] codebase_health_audit
+│   └── Regulatory compliance (GDPR/LGPD/HIPAA/SOC2) & threat scan? ──> [Tier 1] security_audit
 │
-├── 💻 Development & Engineering
-│   ├── Scaffolding a single isolated module, endpoint, or UI?      ──> component_scaffold
-│   ├── Reproducing and fixing a bug with automated test checks?    ──> bug_fix
-│   ├── Reviewing a Pull Request or git diff for quality/security?  ──> pr_review
-│   └── Designing an automation workflow (webhooks, n8n, DAGs)?     ──> workflow_dev
+├── 💻 Development & Automation
+│   ├── Scaffolding a single isolated module, endpoint, or UI?      ──> [Tier 1] component_scaffold
+│   ├── Reproducing and fixing a bug with automated test checks?    ──> [Tier 1] bug_fix
+│   ├── Reviewing a Pull Request or git diff for quality/security?  ──> [Tier 1] pr_review
+│   ├── Designing an automation workflow (webhooks, n8n, DAGs)?     ──> [Tier 1] workflow_dev
+│   └── End-to-end net-new feature from PRD to Pull Request?        ──> [Tier 2] feature_dev (Confirm first)
 │
-└── 🚀 Full-Cycle & Documentation
-    ├── End-to-end SDLC from PRD to production-ready Pull Request?  ──> feature_dev
-    ├── Auditing/syncing outdated AGENTS.md / AI instruction files? ──> anchor_sync
-    └── Synchronizing Logseq knowledge graph and documentation?     ──> full_sync
+└── 🚀 Documentation & AI Context Hygiene
+    ├── Auditing/syncing outdated AGENTS.md / AI instruction files? ──> [Tier 1] anchor_sync
+    └── Synchronizing Logseq knowledge graph and documentation?     ──> [Tier 1] full_sync
 ```
 
-#### B. Sprint Rituals & Triggers
+#### B. Complete 15-Playbook Routing & Disambiguation Matrix
 
-| Sprint Ritual / Trigger | Recommended Playbook | Execution Behavior |
+| Playbook ID | Autonomy Tier | When It Is Called (Prompt Signals) | Disambiguation (Selected Over Alternatives When...) | Steps | Human Gates |
+|---|---|---|---|---|---|
+| `product_discovery` | **Tier 1** *(Auto-Start)* | *"Interview me for a PRD"*, *"Write user stories / Gherkin for Jira or Azure Boards"* | Needs product scope, prioritization, and acceptance criteria with **zero code** written | 2 | `prd` |
+| `business_synthesis` | **Tier 1** *(Auto-Start)* | *"Explain this API/architecture for executives or stakeholders"* | Translating technical designs or schemas into non-technical business impact | 2 | `stakeholder_review` |
+| `technical_refinement` | **Tier 1** *(Auto-Start)* | *"Refine this ticket against our codebase"*, *"Break down implementation tasks"* | Requirements already exist; team needs feasibility analysis and task sizing before coding | 2 | `plan` |
+| `consultation` | **Tier 1** *(Auto-Start)* | *"What trade-offs should I consider for...?"*, *"Advise on this pattern"* | Open-ended non-coding architectural advice without formal multi-step ADR ceremony | 1 | None |
+| `council_debate` | **Tier 2** *(Confirm First)* | *"Debate monolith vs microservices for..."*, *"Resolve this architecture fork"* | High-stakes decision requiring Thesis (Architect) vs Antithesis (Compliance) $\to$ ADR synthesis | 3 | `council_synthesis` |
+| `deep_research` | **Tier 1** *(Auto-Start)* | *"Benchmark X vs Y"*, *"Evaluate vendor/library trade-offs with citations"* | Requires empirical evidence, primary documentation citations, and comparative matrices | 2 | `scope` |
+| `codebase_health_audit` | **Tier 1** *(Auto-Start)* | *"Audit tech debt"*, *"Check repo test/linter health and remediation priorities"* | Whole-repository maintainability, test/lint execution, and prioritized tech-debt roadmap | 3 | `health_report` |
+| `security_audit` | **Tier 1** *(Auto-Start)* | *"Run a GDPR / LGPD / HIPAA / SOC2 audit"*, *"Threat-model auth & PII flows"* | Focus is regulatory compliance, privacy, auth boundaries, or vulnerability scanning | 2 | `audit_approval` |
+| `component_scaffold` | **Tier 1** *(Auto-Start)* | *"Build a `/health` endpoint"*, *"Create a reusable modal widget with tests"* | Scope fits a single isolated endpoint, module, CLI command, or UI component | 2 | `execution` |
+| `bug_fix` | **Tier 1** *(Auto-Start)* | *"Fix this stack trace / failing test"*, *"Users hit a 500 when..."* | Defect or regression needing failing-test reproduction and a surgical minimal-diff patch | 3 | `fix_verification` |
+| `pr_review` | **Tier 1** *(Auto-Start)* | *"Review PR #42"*, *"Review my branch diff before merging"* | Auditing a git diff or PR against stack guardrails, test coverage, and commit standards | 2 | `review_signoff` |
+| `workflow_dev` | **Tier 1** *(Auto-Start)* | *"Create an n8n workflow / webhook pipeline with retries & idempotency"* | Primary deliverable is an event-driven automation DAG, queue consumer, or webhook integration | 3 | `discovery`, `execution` |
+| `feature_dev` | **Tier 2** *(Confirm First)* | *"Build multi-tenant OAuth2 SSO end-to-end"*, *"Implement billing system"* | Net-new cross-cutting capability needing PRD $\to$ Analysis $\to$ ADR $\to$ Compliance* $\to$ Code $\to$ PO Acceptance $\to$ PR | 7 | `prd`, `discovery`, `plan`, `compliance`*, `execution`, `acceptance` |
+| `anchor_sync` | **Tier 1** *(Auto-Start)* | *"Check if `AGENTS.md` / `CLAUDE.md` is outdated"*, *"Sync AI rules with code"* | Reconciling present AI instruction files (`Code -> Docs` stale sync vs `Docs -> Code` active migration) | 2 | `anchor_direction`, `anchor_approval` |
+| `full_sync` | **Tier 1** *(Auto-Start)* | *"Sync all Logseq documentation pages and symbol registry"* | Exhaustive repository-wide documentation and Logseq knowledge graph synchronization | 2 | `sync_approval` |
+
+*\*In `feature_dev`, the `compliance` step and gate are conditional (`when`) and run automatically only when auth, security, PII, payment, or regulatory keywords/files are detected.*
+
+#### C. Sprint Rituals & Team Mapping
+
+| Sprint Ritual / Trigger | Playbook Called | Execution Behavior |
 |---|---|---|
-| **Backlog Grooming** | `product_discovery` | PM is grilled by the PO lens (5-phase interview); outputs schema-compliant PRD ready for Azure Boards/Jira. |
-| **Technical Refinement** | `technical_refinement` | Tech Lead confronts PRD with existing code; inspects models/APIs and outputs an implementation plan & task breakdown. |
-| **Architectural Fork** | `council_debate` | Multi-perspective debate: Architect (Thesis) vs Security (Antithesis) $\to$ PO synthesizes balanced ADR. |
-| **Sprint Sprinting (Feature)** | `component_scaffold` or `feature_dev` | Dev implements either an isolated component (`component_scaffold`) or full 7-step pipeline (`feature_dev`). |
-| **Defect Triage** | `bug_fix` | Reproduces bug with a failing test, applies minimal patch, verifies tests pass, commits clean. |
-| **PR Review / CI** | `pr_review` | Inspects git diff, verifies test coverage, flags regressions or anti-patterns. |
-| **Tech Debt Sprint** | `codebase_health_audit` | Scans dependencies, runs all linters, evaluates security boundaries, outputs prioritized remediation plan. |
+| **Backlog Grooming** | `product_discovery` | PM is interviewed under the PO lens (5-phase protocol); outputs schema-validated PRD ready for Azure Boards/Jira/Linear. |
+| **Technical Refinement** | `technical_refinement` | Tech Lead confronts backlog card with existing code, audits AI anchors, and outputs an implementation plan & task breakdown. |
+| **AI Context Hygiene** | `anchor_sync` | Audits present AI files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.cursorrules`) against manifests/code and reconciles after direction sign-off. |
+| **Architectural Fork** | `council_debate` | Dialectical debate: Architect (Thesis) vs Compliance (Antithesis) $\to$ PO synthesizes balanced ADR. |
+| **Sprint Feature Work** | `component_scaffold` or `feature_dev` | Auto-starts `component_scaffold` for isolated units, or proposes 7-step `feature_dev` for full-stack capabilities. |
+| **Defect Triage** | `bug_fix` | Reproduces bug with a failing test, applies minimal patch, verifies tests pass, and enforces clean git state. |
+| **PR Review / CI** | `pr_review` | Inspects git diff against stack guardrails, verifies test coverage, and flags regressions or anti-patterns. |
+| **Security / Debt Sprint** | `security_audit` or `codebase_health_audit` | Runs regulatory/threat audits (`security_audit`) or whole-repo linter/test/tech-debt diagnostics (`codebase_health_audit`). |
 
 ---
 
@@ -268,14 +336,13 @@ playbook_status();
 | `check_gate` | Verifies gate is `approved` before starting next phase. |
 | `pipeline_approve` | Approves a specific pipeline gate to unblock the next phase (disabled when running `tech-agents serve --strict-human-gates`; use `tech-agents approve <gate>` instead). |
 
-### 3. Cursor & Codex IDEs (System Rules & Persona Linking)
-For Cursor, VS Code, or other IDEs using context files (like `.cursorrules` or custom system instructions), you link the agent's core identity file directly into your workspace.
-*   **Link Command**: 
+### Single-Lens Static Linking (Fallback for Non-MCP Environments)
+For restricted IDEs without MCP server support, you can link an individual cognitive lens, the router skill, or the MCP usage guide directly into a local rules file:
+*   **Link Command**:
     ```bash
-    npx github:SouzaEduardoAC/tech-agents link [agent-name] [target-file]
+    npx github:SouzaEduardoAC/tech-agents link [agent-name|skill|mcp] [target-file]
     ```
-    *(e.g., `npx github:SouzaEduardoAC/tech-agents link architect .cursorrules`, `link quicky .cursorrules`, or `npx github:SouzaEduardoAC/tech-agents link mcp .clauderules` to link the complete MCP Usage Guide)*
-*   **Usage**: The IDE model immediately inherits that agent's complete persona, skills, and guardrails. Simply reference `@.cursorrules` in your Composer or sidebar chat to execute the flow.
+    *(e.g., `npx github:SouzaEduardoAC/tech-agents link architect .cursorrules`, `link skill .clauderules`, or `link mcp .windsurfrules`)*
 
 ---
 

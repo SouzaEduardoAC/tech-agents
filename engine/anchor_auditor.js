@@ -116,7 +116,12 @@ export async function discoverPresentAiFiles(projectRoot) {
   if (await fs.pathExists(cursorRulesDir)) {
     const entries = await fs.readdir(cursorRulesDir, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
-      if (entry.isFile() && (entry.name.endsWith(".md") || entry.name.endsWith(".mdc"))) {
+      if (
+        entry.isFile() &&
+        (entry.name.endsWith(".md") || entry.name.endsWith(".mdc")) &&
+        entry.name !== "tech-agents.mdc" &&
+        entry.name !== "tech-agents.md"
+      ) {
         present.push(`.cursor/rules/${entry.name}`);
       }
     }

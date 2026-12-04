@@ -14,8 +14,10 @@
 			- Function:: Human CLI trust anchor that calls `approveGate({ gate, cwd })` to transition a pending/locked gate to `approved` in `.squad-state-[branchSlug].json`. (ref: `bin/tech-agents.js → approve`, `engine/state_manager.js → approveGate`)
 		- **Command: `bootstrap` (Deprecated)**:
 			- Function:: Deprecated legacy setup tool. The platform is now fully self-contained through `serve`. Running `bootstrap` emits a deprecation warning guiding users to `mcp add tech-agents -- npx github:SouzaEduardoAC/tech-agents serve`.
+		- **Command: `install-skill [--target <targets>] [--global] [--workspace] [--cwd <dir>] [--symlink] [--remove]`**:
+			- Function:: Installs or removes the canonical Automatic Playbook Router Skill (`skills/tech-agents/SKILL.md`) across OpenAI Codex (`~/.codex/skills/tech-agents/SKILL.md` / `.agents/skills/tech-agents/SKILL.md`), Antigravity (`~/.gemini/config/skills/tech-agents/SKILL.md` / `.agents/skills/tech-agents/SKILL.md`), Claude Code (`~/.claude/skills/tech-agents/SKILL.md` / `.claude/skills/tech-agents/SKILL.md`), Cursor (`.cursor/rules/tech-agents.mdc` with `alwaysApply: true`), and Windsurf (`.windsurf/rules/tech-agents.md` with `trigger: always_on`). Defaults to physical file copy for `npx` temp-cache durability, with `--symlink` (and EPERM fallback) for local clones. (ref: `bin/tech-agents.js → install-skill`, `engine/skill_installer.js → installSkill`)
 		- **Command: `link <agent> <target>`**:
-			- Function:: Creates a hard filesystem symlink (with physical copy fallback on EPERM) between a cognitive lens (`lenses/<agent>.md`) or `docs/mcp_usage_guide.md` (`link mcp <target>`) and a project-specific instruction file (e.g., `.cursorrules`, `.clauderules`). (ref: `bin/tech-agents.js → link`)
+			- Function:: Creates a hard filesystem symlink (with physical copy fallback on EPERM) between a cognitive lens (`lenses/<agent>.md`), `skills/tech-agents/SKILL.md` (`link skill <target>`), or `docs/mcp_usage_guide.md` (`link mcp <target>`) and a project-specific instruction file (e.g., `.cursorrules`, `.clauderules`). (ref: `bin/tech-agents.js → link`)
 	- ## The Orchestration Engine (The Bridge)
 		- **Logic Mixing & Prompt Optimization (AMD Core)**: 
 			- The Hub server performs a multi-stage optimized prompt assembly.
