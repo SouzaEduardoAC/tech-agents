@@ -226,6 +226,12 @@ async function run() {
         negative: ["Key rotation orchestration complexity"],
       },
       rollback_strategy: "Revert to single-tenant legacy provider configuration via env flag.",
+      ai_anchor_alignment: {
+        status: "NO_AI_FILES",
+        files_checked: [],
+        discrepancies: [],
+        resolution: "No AI instruction files present; aligned directly with living package.json conventions.",
+      },
     };
     await fs.writeFile(
       path.join(tempDir, "docs", "pages", "oauth-sso-architecture.md"),

@@ -8,7 +8,8 @@
     "context",
     "decision",
     "consequences",
-    "rollback_strategy"
+    "rollback_strategy",
+    "ai_anchor_alignment"
   ],
   "properties": {
     "title": { "type": "string", "minLength": 5 },
@@ -27,6 +28,25 @@
         "neutral": { "type": "array", "items": { "type": "string" } }
       }
     },
-    "rollback_strategy": { "type": "string", "minLength": 20 }
+    "rollback_strategy": { "type": "string", "minLength": 20 },
+    "ai_anchor_alignment": {
+      "type": "object",
+      "required": ["status", "files_checked", "discrepancies", "resolution"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["ALIGNED", "STALE_SYNC_PLANNED", "MIGRATION_TARGET", "NO_AI_FILES"]
+        },
+        "files_checked": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "discrepancies": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "resolution": { "type": "string", "minLength": 10 }
+      }
+    }
   }
 }

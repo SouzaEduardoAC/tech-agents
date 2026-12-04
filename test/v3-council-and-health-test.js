@@ -86,6 +86,12 @@ async function runTests() {
         negative: ["Eventual consistency complexity"],
       },
       rollback_strategy: "Feature flag allows falling back to synchronous monolithic route.",
+      ai_anchor_alignment: {
+        status: "NO_AI_FILES",
+        files_checked: [],
+        discrepancies: [],
+        resolution: "No AI instruction files present in workspace; ADR defines canonical pattern.",
+      },
     };
     await fs.writeFile(
       path.join(tempDir, "docs", "pages", "order-processing-adr.md"),

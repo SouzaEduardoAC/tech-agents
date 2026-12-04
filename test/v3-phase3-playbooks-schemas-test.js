@@ -25,6 +25,7 @@ async function runTests() {
     "product_discovery.yaml",
     "technical_refinement.yaml",
     "component_scaffold.yaml",
+    "anchor_sync.yaml",
   ];
 
   for (const pbFile of expectedPlaybooks) {

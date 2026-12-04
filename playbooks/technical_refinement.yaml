@@ -22,6 +22,7 @@ steps:
       - knowledge/testing_standard.md
       - knowledge/bottlenecks.md
       - knowledge/patterns.md
+      - knowledge/pattern_alignment.md
     output_artifact: docs/pages/{{args}}-feasibility.md
 
   - id: implementation_plan
@@ -38,6 +39,7 @@ steps:
       - knowledge/testing_standard.md
       - knowledge/dependencies.md
       - knowledge/roi_logic.md
+      - knowledge/pattern_alignment.md
     input_artifacts:
       - docs/pages/{{args}}-feasibility.md
     output_artifact: docs/pages/{{args}}-implementation-plan.md

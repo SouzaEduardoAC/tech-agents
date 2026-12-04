@@ -40,6 +40,7 @@ steps:
       - fs_write
     standards:
       - knowledge/anti_hallucination.md
+      - knowledge/pattern_alignment.md
     input_artifacts:
       - docs/pages/{{args}}-prd.md
     output_artifact: docs/pages/{{args}}-analysis.md
@@ -56,6 +57,7 @@ steps:
     standards:
       - knowledge/anti_hallucination.md
       - knowledge/auth_standard.md
+      - knowledge/pattern_alignment.md
     input_artifacts:
       - docs/pages/{{args}}-prd.md
       - docs/pages/{{args}}-analysis.md

@@ -28,7 +28,7 @@ The project documentation is managed as a knowledge graph in `docs/pages/`.
 
 ## 🏗️ V3 Pure Architecture (v3.0.0)
 - **Agentic Engineering Harness**: Fully transitioned from legacy v2 prompt-compiler / persona cosplay into a pure deterministic execution harness built on 4 primitives:
-  - **Playbooks** (`playbooks/*.yaml`): 14 finite state machine DAGs defining exact SDLC steps, input/output artifacts, and gates.
+  - **Playbooks** (`playbooks/*.yaml`): 15 finite state machine DAGs defining exact SDLC steps, input/output artifacts, and gates.
   - **Cognitive Lenses** (`lenses/*.md`): 11 scoped 2-4 sentence professional stances replacing verbose persona BIOS bloat.
   - **Scoped Toolboxes** (`engine/toolboxes.js`): Principle of least privilege capability sets (`fs_read`, `fs_write`, `git`, `verification`, `analysis`, `search_web`, `stitch`, `context7`).
   - **Deterministic Checks & Gates** (`checks/`, `engine/check_runner.js`): Machine-enforced local test/lint exit-code execution and approval gates.
@@ -50,6 +50,7 @@ The project documentation is managed as a knowledge graph in `docs/pages/`.
 - DONE: Implement V3 Hybrid Architecture: Declarative Playbooks, Cognitive Lenses, Scoped Toolboxes, and Deterministic Local Hard/Soft Checks with full MCP integration and E2E verification. (ref: `V3_ARCHITECTURE_SPEC.md`, `engine/`, `playbooks/`, `lenses/`, `checks/`, `[[TECHNICAL_SPECS]]`)
 - DONE: Decommission legacy v2 architecture, centralize domain knowledge in `knowledge/` and `docs/templates/`, retarget engine paths to `knowledge/stacks/`, remove legacy agent folders and `toml` dependency, and introduce stateless `lens_prompt` MCP tool (v3.0.0). (ref: `docs/pages/pure-v3-migration-implementation-plan.md`, `index.js`, `engine/prompt_compiler.js`)
 - DONE: Harden V3 engine (v3.0.0): implement `detect:*` / `git:clean` hard-check resolution (`engine/check_runner.js`, `checks/hard/git_clean.sh`), recursive soft-check `validateSchema` + prompt schema injection, `engine/toolboxes.js` prompt enrichment, `state_manager.js` MCP gate deduplication, dead v2 code/scratch removal (`run_agent_loop`, `readMarkdownDir`, `compileCommonSection`), `tech-agents approve <gate>` + `--strict-human-gates` mode, `lens: auto` (`detectPrimaryLens`), and conditional `when` playbook steps (`evaluateStepCondition`). (ref: `engine/`, `index.js`, `bin/tech-agents.js`, `[[TECHNICAL_SPECS]]`)
+- DONE: Implement AI Anchor & Project Pattern Alignment (`engine/anchor_auditor.js`, `knowledge/pattern_alignment.md`, `playbooks/anchor_sync.yaml`, `checks/schemas/adr_schema.json`) to deterministically detect stale vs. actively migrating AI files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.cursorrules`, `.github/copilot-instructions.md`) during planning and reconcile only present AI files. (ref: `engine/anchor_auditor.js`, `engine/prompt_compiler.js`, `[[TECHNICAL_SPECS]]`)
 - TODO: Implement automated AST-sync for [[Mobile]] widget trees.
 
 #AMD #UniversalHub #AgenticFramework #Logseq #PureV3

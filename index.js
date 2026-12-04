@@ -145,7 +145,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         : []),
       {
         name: "playbook_list",
-        description: "List all available SDLC playbooks (e.g. feature_dev, bug_fix, security_audit, pr_review, consultation, full_sync).",
+        description: "List all available SDLC playbooks (e.g. feature_dev, bug_fix, security_audit, pr_review, consultation, full_sync, anchor_sync).",
         inputSchema: { type: "object", properties: {} },
       },
       {
@@ -154,7 +154,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         inputSchema: {
           type: "object",
           properties: {
-            playbook: { type: "string", description: "The playbook identifier (e.g. feature_dev, bug_fix, security_audit, pr_review, consultation, full_sync)." },
+            playbook: { type: "string", description: "The playbook identifier (e.g. feature_dev, bug_fix, security_audit, pr_review, consultation, full_sync, anchor_sync)." },
             goal: { type: "string", description: "The high-level goal or task to execute." },
             feature: { type: "string", description: "Optional feature name or slug (e.g., 'oauth-sso'). Defaults to kebab-case slug derived from goal." },
             cwd: { type: "string", description: "Optional workspace root directory." },

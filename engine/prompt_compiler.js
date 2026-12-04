@@ -3,8 +3,27 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { resolveStateFilePath, isInsideHub, getComplianceMandate, isStrictHumanGatesEnabled } from "./state_manager.js";
 import { getToolbox } from "./toolboxes.js";
+import {
+  auditWorkspaceAnchors,
+  formatPlanningAnchorReport,
+  formatFastPathAnchorWarning,
+} from "./anchor_auditor.js";
 
 const AGENTS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+const PLANNING_AUDIT_STEPS = {
+  feature_dev: new Set(["analysis", "architecture"]),
+  technical_refinement: new Set(["codebase_feasibility", "implementation_plan"]),
+  component_scaffold: new Set(["spec"]),
+  codebase_health_audit: new Set(["static_analysis", "remediation_plan"]),
+  full_sync: new Set(["analyze_changes"]),
+  anchor_sync: new Set(["audit_anchors", "reconcile_anchors"]),
+};
+
+const FAST_PATH_DRIFT_STEPS = {
+  bug_fix: new Set(["analyze_and_reproduce", "apply_patch"]),
+  pr_review: new Set(["diff_inspection", "peer_review"]),
+};
 
 // Directories that are never user modules — skip them during depth-1 scan.
 const SKIP_DIRS = new Set([
@@ -417,6 +436,16 @@ ${approvalStep}
 `;
   }
 
+  // 3b. AI Anchor & Project Pattern Audit (Planning steps & Fast-path drift guard)
+  let anchorAuditSection = "";
+  if (PLANNING_AUDIT_STEPS[playbookId]?.has(stepId)) {
+    const audit = await auditWorkspaceAnchors(projectRoot);
+    anchorAuditSection = `${formatPlanningAnchorReport(audit)}\n`;
+  } else if (FAST_PATH_DRIFT_STEPS[playbookId]?.has(stepId)) {
+    const audit = await auditWorkspaceAnchors(projectRoot);
+    anchorAuditSection = formatFastPathAnchorWarning(audit);
+  }
+
   // 4. Input Artifacts
   let artifactsContent = "";
   const resolvedInputArtifacts = interpolateVariables(inputArtifacts, vars);
@@ -474,7 +503,7 @@ Ensure you adhere strictly to the principle of least privilege.
     compliance = `\n\n${await getComplianceMandate(projectRoot)}`;
   }
 
-  const prompt = `${header}${descriptionSection}${lensSection}${outputArtifactSection}${schemaSection}${gateSection}${artifactsContent}${standardsContent}${dynamicKnowledgeContent}${toolboxSection}${compliance}`;
+  const prompt = `${header}${descriptionSection}${lensSection}${outputArtifactSection}${schemaSection}${gateSection}${anchorAuditSection}${artifactsContent}${standardsContent}${dynamicKnowledgeContent}${toolboxSection}${compliance}`;
   return resolveProbes(interpolateVariables(prompt, vars));
 }
 
@@ -500,12 +529,15 @@ export async function compileLensPrompt({ lens, task, context = "", customCwd })
     dynamicStack = await getDynamicKnowledge(task, lens, customCwd);
   }
 
+  const audit = await auditWorkspaceAnchors(projectRoot);
+  const fastPathWarning = formatFastPathAnchorWarning(audit);
+
   let prompt = `### V3 COGNITIVE LENS EXECUTION
 [Lens: ${lens.toUpperCase()} | Fast-Path Execution]
 Task: ${task}
 
 --------------------------------------------------------------------------------
-## Cognitive Lens (Professional Mindset & Directives)
+${fastPathWarning}## Cognitive Lens (Professional Mindset & Directives)
 ${lensContent.trim()}
 
 `;

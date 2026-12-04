@@ -10,4 +10,5 @@
 	- **Rule 2: Test-First Integrity**: Implementation incomplete until 100% test pass rate. (ref: `knowledge/testing_standard.md`)
 	- **Rule 3: Commercial License Guard**: Halt and request permission for paid dependencies. (ref: `knowledge/licensing.md`)
 	- **Rule 5: Zero Context Dilution**: Use sequential persona handoffs. (ref: `index.js`)
-	- **Rule 6: Stack-Aware Intelligence**: Automatic KB adaptation to project stack. (ref: `index.js -> getDynamicKnowledge`)
+	- **Rule 6: Stack-Aware Intelligence**: Automatic KB adaptation to project stack. (ref: `engine/prompt_compiler.js -> getDynamicKnowledge`)
+	- **Rule 7: Two-Way AI Anchor Alignment**: Detect mismatches between present AI instruction files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.cursorrules`) and living codebase patterns during planning, asking the user whether to sync stale AI docs from code or preserve an active architectural migration. (ref: `engine/anchor_auditor.js`, `knowledge/pattern_alignment.md`)

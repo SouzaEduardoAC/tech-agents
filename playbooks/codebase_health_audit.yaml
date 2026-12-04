@@ -20,6 +20,7 @@ steps:
       - knowledge/testing_standard.md
       - knowledge/bottlenecks.md
       - knowledge/patterns.md
+      - knowledge/pattern_alignment.md
     hard_checks:
       - detect:test
       - detect:lint
